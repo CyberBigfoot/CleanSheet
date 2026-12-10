@@ -1,28 +1,79 @@
-version: '3.8'
+x-restricted: &restricted
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 128
+  logging:
+    driver: local
+    options:
+      max-size: "2m"
+      max-file: "2"
 
 services:
-  cleansheet:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: cleansheet
-    ports:
-      - "10400:10400"
+  render-image:
+    <<: *restricted
+    image: cleansheet-render:local
+    pull_policy: build
+    build: {context: ., dockerfile: Dockerfile.worker, target: render}
+    network_mode: none
+    command: ["python", "-c", "import worker"]
+
+  builder-image:
+    <<: *restricted
+    image: cleansheet-build:local
+    pull_policy: build
+    build: {context: ., dockerfile: Dockerfile.worker, target: rebuild}
+    network_mode: none
+    command: ["python", "-c", "import builder"]
+
+  broker:
+    <<: *restricted
+    user: "0:65532"
+    build: {context: ., target: broker}
+    depends_on:
+      render-image: {condition: service_completed_successfully}
+      builder-image: {condition: service_completed_successfully}
+    network_mode: none
     volumes:
-      - ./uploads:/app/uploads
-      - ./output:/app/output
-      - /var/run/docker.sock:/var/run/docker.sock:rw  # Allow spawning containers
-      - .:/app:ro  # Mount source for worker image building (read-only)
+      - /var/run/docker.sock:/var/run/docker.sock
+      - broker-socket:/run/cleansheet
+    tmpfs: ["/tmp:size=1g,mode=1777,nosuid,nodev,noexec"]
+    mem_limit: 1536m
     environment:
-      - PYTHONUNBUFFERED=1
-      - DOCKER_HOST=unix:///var/run/docker.sock
-      - HOST_PWD=${PWD}  # Pass host working directory
-      - VIRUSTOTAL_API_KEY=YOUR-API-KEY-HERE  # VirusTotal API key
-    user: root  # Needed to access Docker socket
-    networks:
-      - cleansheet_net
+      STACK: ${COMPOSE_PROJECT_NAME:-cleansheet}
+      MAX_FILE_SIZE: ${MAX_FILE_SIZE:-104857600}
+      WORKERS: ${WORKERS:-2}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; s=socket.socket(socket.AF_UNIX); s.settimeout(2); s.connect('/run/cleansheet/broker.sock')"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
+      start_period: 5s
 
-networks:
-  cleansheet_net:
-    driver: bridge
+  cleansheet:
+    <<: *restricted
+    build: {context: ., target: web}
+    depends_on:
+      broker: {condition: service_healthy}
+    ports: ["127.0.0.1:10400:10400"]
+    volumes:
+      - broker-socket:/run/cleansheet:ro
+    tmpfs: ["/tmp:size=2g,mode=1777,nosuid,nodev,noexec"]
+    mem_limit: 2560m
+    environment:
+      VIRUSTOTAL_API_KEY: ${VIRUSTOTAL_API_KEY:-}
+      APP_PASSWORD: ${APP_PASSWORD:-}
+      EXTRA_HOSTS: ${EXTRA_HOSTS:-}
+      REQUIRE_OUTPUT_SCAN: ${REQUIRE_OUTPUT_SCAN:-0}
+      MAX_FILE_SIZE: ${MAX_FILE_SIZE:-104857600}
+      MAX_JOBS: ${MAX_JOBS:-8}
+      RESULT_TTL: ${RESULT_TTL:-300}
+      WORKERS: ${WORKERS:-2}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:10400/health',timeout=2)"]
+      interval: 30s
+      timeout: 4s
+      retries: 3
 
+volumes:
+  broker-socket: {}

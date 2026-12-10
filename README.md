@@ -1,383 +1,130 @@
 # CleanSheet
 
-<div align="center">
+CleanSheet rebuilds documents as static PDFs. Each job renders the source in one offline container and builds a new PDF from page pixels in another. The web interface also checks URLs, domains, IP addresses, email delivery records and pasted mail headers.
 
-![CleanSheet Banner](https://img.shields.io/badge/Security-Document%20Sanitization-00ffff?style=for-the-badge)
-![Docker](https://img.shields.io/badge/Docker-Enabled-2496ED?style=for-the-badge&logo=docker)
-![Python](https://img.shields.io/badge/Python-3.11-3776AB?style=for-the-badge&logo=python)
-![Flask](https://img.shields.io/badge/Flask-3.0-000000?style=for-the-badge&logo=flask)
-[![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-Support%20This%20Project-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/onlycyber)
-[![Website](https://img.shields.io/badge/Website-onlycyber.net-00ffff?style=for-the-badge&logo=google-chrome&logoColor=white)](https://onlycyber.net/)
+**Keep your originals and inspect the result.** Rebuilding reduces exposure to active document content. Visible scams, QR codes, misleading instructions, sensitive text and rendering errors can survive. A scan with no detections cannot guarantee safety.
 
-**Advanced Neural Document Sanitization System**
+## Run locally
 
-A multi-layered security platform for sanitizing documents using Content Disarm & Reconstruction (CDR), VirusTotal integration, and isolated container processing.
+Use a Linux Docker daemon with the standard Unix socket and Docker Compose v2. Docker Desktop in Linux container mode can also provide that socket. The runtime needs enough memory for both workers per active job. For smaller hosts start with `WORKERS=1`.
 
-*Inspired by [Dangerzone](https://dangerzone.rocks/) from Freedom of the Press Foundation*
-
-*Try CleanSheet for yourself [CleanSheet](https://cleansheet.ittools.work/)*
-
-[Features](#features) • [Installation](#installation) • [Usage](#usage) • [Security](#security-features) • [Architecture](#architecture)
-
-</div>
-
----
-
-##  Overview
-
-CleanSheet is an enterprise-grade document sanitization service that removes malware, macros, scripts, and embedded threats from uploaded documents. Inspired by the excellent [Dangerzone](https://dangerzone.rocks/) application, CleanSheet provides a web-based, multi-user approach to document sanitization with enhanced features like VirusTotal integration and real-time processing visualization.
-
-It employs a defense-in-depth approach with multiple security layers:
-
-- **VirusTotal Integration** - Multi-engine malware scanning
-- **Content Disarm & Reconstruction (CDR)** - Neutralizes active content
-- **Isolated Processing** - Air-gapped Docker containers with no network access
-- **Pixel Rendering** - Ultimate sanitization by converting documents to pixels and back
-- **Metadata Stripping** - Complete removal of all document metadata
-
-
-<img width="748" height="891" alt="Screenshot 2026-02-26 102831" src="https://github.com/user-attachments/assets/d78b8840-629f-48d8-90b2-952e680a650b" />
-
-
-##  Features
-
-### Security Features
-
--  **Pre & Post Scanning** - VirusTotal integration for comprehensive threat detection
--  **Air-Gapped Processing** - Worker containers run with no network access
--  **Macro Removal** - Automatically strips VBA macros from Office documents
--  **JavaScript Elimination** - Removes all JavaScript from PDFs
--  **Embedded Object Removal** - Strips embedded files and attachments
--  **Metadata Sanitization** - Removes EXIF data and document metadata
--  **Pixel-Level Reconstruction** - Converts documents to pixel matrices and rebuilds them
-
-### Technical Features
-
--  **Docker-Based Isolation** - Spawns ephemeral containers for each job
--  **Automatic Cleanup** - Removes all traces after processing
--  **Real-Time Progress** - Visual processing steps and status updates
--  **Multi-Format Support** - Handles PDFs, Office documents, and images
--  **No Storage** - Files deleted immediately after download
--  **Modern UI** - Cyberpunk-themed interface with interactive animations
-
-##  Prerequisites
-
-- **Docker** (20.10+) and **Docker Compose** (2.0+)
-- **VirusTotal API Key** (free tier available at [virustotal.com](https://www.virustotal.com))
-- **4GB RAM** minimum
-- **Linux/macOS** (Windows with WSL2)
-
-##  Installation
-
-### 1. Clone the Repository
-
-```bash
-git clone https://github.com/CyberBigfoot/cleansheet.git
-cd cleansheet
+```sh
+# Optional. Set credentials and limits in .env before starting.
+cp .env.example .env
+docker compose up -d --build
+docker compose ps -a
 ```
 
-### 2. Configure VirusTotal API Key
+On PowerShell use `Copy-Item .env.example .env` for the optional configuration step. Preserve an existing configuration when upgrading.
 
-Edit `docker-compose.yml` and replace `YOUR_KEY_HERE` with your VirusTotal API key:
+Open [CleanSheet](http://127.0.0.1:10400). The two image preparation services should exit successfully. The broker and web service stay running. Use `docker compose down` to stop them. Rebuild with `docker compose up -d --build` after source or dependency changes.
 
-```yaml
-environment:
-  - VIRUSTOTAL_API_KEY=your_actual_api_key_here
+### Upgrading an existing installation
+
+- Stop the previous service before switching. Move any API key out of the old Compose file and into the protected environment. Rotate keys that were committed or shared.
+- The new deployment never mounts the previous `uploads/` or `output/` folders. Review and securely handle any old documents there, including backups. Upgrading leaves these directories untouched.
+- Existing HTTP clients must migrate from client-provided job IDs, `vt_scan` and the progress event stream to the API below.
+- If a reverse proxy forwards a public hostname, add that hostname to `EXTRA_HOSTS` before upgrading. For example, use `EXTRA_HOSTS=cleansheet.example.org`. Unrecognized Host headers are rejected.
+- Old deployments may have submitted rebuilt PDFs when scanning was unchecked. Local cleanup cannot recall third-party submissions.
+
+## Rebuild a document
+
+1. Choose one or more files. A batch runs sequentially in the browser. Each file produces its own PDF.
+2. Select 120, 200 or 300 DPI for PDF and Office pages. Higher resolutions consume more memory. Image uploads keep their original pixel dimensions.
+3. Optionally enable offline English OCR. Recognized words form an invisible searchable layer. Verify OCR before relying on it.
+4. Choose an external scanning policy. The default sends no document data or hashes to VirusTotal.
+5. Select **Sanitize documents**. Follow actual page counts, review both scan results and save the PDF or JSON processing report before leaving the page. Dismiss releases the browser's download links.
+
+Supported inputs are PDF, PNG, JPEG, DOC, DOCX, XLS, XLSX, PPT, PPTX, ODT and RTF. File extensions and initial bytes are checked. Parsing happens in isolation. Password-protected, damaged, animated and oversized documents may be rejected.
+
+The PDF keeps rendered page dimensions and orientation. Office pagination depends on LibreOffice and available fonts. Forms and annotations are painted when supported. Interactive controls, original signatures, attachments and original metadata are discarded. Signature images may remain visible and have no verification value. Review redactions and unusual forms carefully. OCR is optional and can introduce mistakes. Without it, text is generally neither selectable nor accessible to screen readers.
+
+## External lookups and consent
+
+| Document mode | What leaves the server |
+| --- | --- |
+| `off` (default) | No VirusTotal requests for either file |
+| `hash` | SHA-256 fingerprints of the original and rebuilt files |
+| `submit` with explicit consent | Both fingerprints, plus the contents of unknown files up to 32 MiB each |
+
+Fingerprints can identify known documents. Full submissions use generic filenames and may be retained or shared externally. Only opt in when authorized. A rebuilt file still contains visible information. The 32 MiB limit is a local submission policy.
+
+The original report is informational. A flagged output is withheld. Even one suspicious detection counts as flagged. A completed report means responding engines reported no detections at the indicated analysis time. Cached reports can be stale. Skipped, unknown, pending and unavailable are distinct outcomes. By default a structurally validated PDF can be downloaded with an inconclusive external result. Set `REQUIRE_OUTPUT_SCAN=1` to withhold those downloads too. Strict mode requires a configured key and an explicit scan choice. It never opts users in automatically.
+
+New submissions are polled for a bounded time. A pending report is a snapshot. Use the recheck button when available. Rechecking refreshes the displayed and downloadable reports. A later flag on the rebuilt PDF withdraws its browser download link. Previously saved copies cannot be recalled.
+
+| Tool | Disclosure and limitations |
+| --- | --- |
+| URL | Requires lookup consent. The URL including its query is reversibly encoded for VirusTotal. Fragments are removed. Separate consent allows submission of unknown URLs. Remove credentials, private tokens and sensitive links. |
+| Domain and IP | Sends the specified domain or public IPv4/IPv6 address to VirusTotal for reputation lookup. |
+| Registration | Optional WHOIS lookup discloses the domain. Registry responses can be incomplete or unavailable. |
+| Email | Checks common syntax, queries DNS for MX records and consults a local disposable domain list. No mailbox verification or sender trust score. Refresh the list by updating its pinned dependency and rebuilding. |
+| Headers | Parses pasted Authentication-Results and routing fields locally. Reports are grouped by the claimed receiving server. Forged headers can contain convincing results. No cryptographic verification occurs. |
+
+## Processing and retention
+
+- The unprivileged web process accepts bounded uploads, creates random bearer tokens, queues jobs, performs opted-in reputation checks and serves one-shot downloads. It has no Docker socket.
+- A networkless broker accepts only fixed conversion options over a private Unix socket. It alone has access to the Docker daemon. Treat the broker and its image supply chain as host-privileged. Run on a dedicated, patched host. Containers share the host kernel.
+- Each job gets two disposable non-root containers, with no network, host directories, shared document volumes or Linux capabilities. They use read-only root filesystems, memory-backed scratch space, no new privileges, process limits, one CPU and a 2 GiB memory limit each. Runtime image pulling is disabled.
+- The renderer uses LibreOffice with macro execution explicitly disabled for Office files, PDFium for PDF pages and Pillow for images. A bounded binary pipe carries page counts, dimensions and raw RGB bytes. The builder optionally runs Tesseract and creates a new PDF. It verifies the page structure, rejects unexpected drawing instructions and checks that each page paints its image. It compares the dimensions and SHA-256 digest of each decoded image with the pixels received from the renderer. Only the optional OCR workflow permits invisible text drawing. Both containers must exit successfully.
+- These checks establish agreement with the renderer. They cannot prove that the renderer displayed every element correctly or guarantee safety against every parser vulnerability. Some viewers automatically make visible URLs clickable. Image pixels can also carry hidden information. Review content before sharing.
+- Limits include 250 pages, 25 million pixels per page, 600 million pixels per job, a 200 MiB output cap and a 420-second container deadline. Memory or scratch limits may be reached earlier. Pages are rasterized individually. Compressed PDF resources still consume memory during assembly.
+- The Compose deployment uses anonymous temporary files on memory-backed storage. Inputs close after conversion or failure. Failed outputs close on failure. A completed output is claimed once and closed when streaming finishes or disconnects. Unclaimed outputs expire after the configured interval, with a sweep every five seconds. Interrupted transfers require resubmission. Restarting the web process loses queued and completed jobs.
+- The browser fetches the completed PDF into a local blob and offers a manual save link. Browser memory, downloads, saved reports, swap, host snapshots, crash dumps, proxies and external services have independent retention. This project makes no secure-erasure or zero-logging guarantee.
+- Default production access logging is off. Worker Docker logging is disabled. Service startup and operational errors can appear in container logs. The app keeps aggregate counters and short-lived keyed client identifiers for rate limiting. Configure the proxy to exclude request paths, bodies, credentials and job tokens from logs and caches.
+
+## Configuration
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `VIRUSTOTAL_API_KEY` | empty | Enables external reputation features. Leave empty for local document processing. |
+| `APP_PASSWORD` | empty | Optional shared HTTP Basic password for username `cleansheet`. Use TLS outside localhost. |
+| `EXTRA_HOSTS` | empty | Comma-separated additional trusted hostnames without schemes or ports. Localhost and 127.0.0.1 are always accepted. |
+| `REQUIRE_OUTPUT_SCAN` | `0` | Set to `1` to require a completed external output report with no detections. |
+| `MAX_FILE_SIZE` | `104857600` | Per-file limit in bytes, up to 500 MiB. Multipart request allowance adds 64 KiB. |
+| `WORKERS` | `2` | Maximum simultaneous conversion jobs. Each can start two containers. |
+| `MAX_JOBS` | `8` | Capacity including queued, processing, unclaimed and streaming jobs. Must cover WORKERS and be at most 64. |
+| `RESULT_TTL` | `300` | Unclaimed result lifetime in seconds, from 15 to 3600. |
+
+Protect the environment file and restrict Docker administrator access. Environment values are visible to host administrators. The app binds to loopback by default. Before wider exposure, put a TLS reverse proxy with authentication, host validation, body limits, request deadlines and per-client throttling in front of it. Preserve the original Host header. Disable proxy upload and response buffering to disk where confidentiality requires it. Set the proxy body limit to the file limit plus multipart overhead. Use individual identities at the proxy for team deployments. The built-in shared password provides no per-user access control.
+
+Keep one threaded Gunicorn web process and one broker per deployment. Job state and throttling are process-local. The app limits direct peers to 360 requests and 30 submissions per minute. One-shot downloads count only against the general request limit. A reverse proxy may share one application allowance across clients. Use the asynchronous API for long conversions. Run separate versions on separate daemons because the worker image tags are shared.
+
+## HTTP API
+
+Treat the returned job ID as a secret. Possession permits status access and a single download, subject to any configured HTTP authentication. With Basic authentication add `-u cleansheet` to curl and enter the password when prompted.
+
+```sh
+curl -f -F file=@example.pdf -F scan=off -F dpi=200 http://127.0.0.1:10400/api/jobs
+curl -f http://127.0.0.1:10400/api/jobs/JOB_ID
+curl -f -X POST http://127.0.0.1:10400/api/jobs/JOB_ID/download -o rebuilt.pdf
 ```
 
-**Note:** CleanSheet will work without a VirusTotal API key, but scanning features will be disabled.
+Wait for `state=ready` before downloading. Save the status JSON first if you need a report. Failed jobs include a bounded message. A missing, expired or consumed ID returns 404. Busy queues return 503. Throttled requests return 429.
 
-### 3. Build and Start
+The multipart fields are `file`, optional `dpi`, `ocr=on`, and `scan=off|hash|submit`. Full submission additionally requires `consent=yes`. For a single synchronous conversion, POST the same fields to `/`. A successful PDF response includes `X-Prescan-Result` and `X-Postscan-Result`. Check the HTTP status and content type before saving. A long wait can return 202 with a job ID instead.
 
-```bash
-docker-compose up --build
+JSON POST endpoints include `/api/check-url` (url, consent, optional submit and registration), `/api/check-domain` (domain, optional registration), `/api/check-ip` (ip), `/api/check-email` (email), `/api/analyze-headers` (headers) and `/api/analysis` (id). Consent flags are JSON booleans. GET `/health` checks web liveness. GET `/api/metrics` returns aggregate status counts when password protection is enabled.
+
+## Development and verification
+
+Use Python 3.13 in an isolated environment. Run the smoke test against a disposable default deployment with external scans off.
+
+```sh
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
+ruff check .
+ruff format --check .
+node --check static/app.js
+docker compose config -q
+docker compose up -d --build
+VERIFY_OCR=1 python tests/smoke.py
 ```
 
-The application will be available at `http://localhost:10400`
+Unit tests use synthetic documents and mocked external services. The smoke test exercises Office conversion, PDF rebuilding and one-shot downloads. With `VERIFY_OCR=1` it also checks searchable text and processes a PDF containing an inert script, an open action, an attachment, a link, metadata and invisible source text. It checks the result with OCR both disabled and enabled. The included GitHub Actions workflow runs both suites. Rebuild and retest regularly when updating base images, document parsers and the disposable domain list.
 
-##  Usage
+If conversion fails, check `docker compose ps -a`, verify that both image preparation services succeeded and inspect broker startup errors. Confirm the Docker socket is available to the broker. Try a smaller document or a lower DPI for resource failures. Never attach confidential input files or job URLs to public issue reports.
 
-### Web Interface
+## Credits
 
-1. Navigate to `http://localhost:10400`
-2. Click the upload area or drag & drop a file
-3. Click " SANITIZE DOCUMENT"
-4. Watch the real-time processing steps
-5. Download the sanitized PDF automatically
-
-### Supported File Types
-
-| Category | Extensions |
-|----------|------------|
-| **PDF** | `.pdf` |
-| **Office** | `.doc`, `.docx`, `.xls`, `.xlsx`, `.ppt`, `.pptx`, `.rtf`, `.odt` |
-| **Images** | `.jpg`, `.jpeg`, `.png` |
-
-**File Size Limit:** 100MB
-
-##  Architecture
-
-```
-┌─────────────────────────────────────────────────────────┐
-│                    User Upload                          │
-└───────────────────────┬─────────────────────────────────┘
-                        │
-                        ▼
-┌─────────────────────────────────────────────────────────┐
-│              Flask Web Application                      │
-│  • File validation & size checking                      │
-│  • VirusTotal pre-scan (informational)                  │
-│  • Job orchestration                                    │
-└───────────────────────┬─────────────────────────────────┘
-                        │
-                        ▼
-┌─────────────────────────────────────────────────────────┐
-│          Isolated Docker Worker Container               │
-│  ╔═══════════════════════════════════════════════╗     │
-│  ║  Security Configuration:                      ║     │
-│  ║  • network_mode: none (no internet)          ║     │
-│  ║  • cap_drop: ALL (no capabilities)           ║     │
-│  ║  • read_only: filesystem                      ║     │
-│  ║  • no-new-privileges: true                    ║     │
-│  ╚═══════════════════════════════════════════════╝     │
-│                                                          │
-│  Step 1: Convert to PDF (strips macros)                │
-│  Step 2: Apply CDR (remove scripts/objects)             │
-│  Step 3: Render to pixels (200 DPI)                     │
-│  Step 4: Reconstruct PDF from pixels                    │
-│  Step 5: Validate output                                │
-└───────────────────────┬─────────────────────────────────┘
-                        │
-                        ▼
-┌─────────────────────────────────────────────────────────┐
-│              VirusTotal Post-Scan                       │
-│  • Scan sanitized output                                │
-│  • Verify no threats remain                             │
-└───────────────────────┬─────────────────────────────────┘
-                        │
-                        ▼
-┌─────────────────────────────────────────────────────────┐
-│              Sanitized PDF Download                     │
-│  • Automatic download                                   │
-│  • Immediate file deletion                              │
-│  • Complete trace removal                               │
-└─────────────────────────────────────────────────────────┘
-```
-
-##  Security Features
-
-### Container Isolation
-
-Each document is processed in a completely isolated container:
-
-```yaml
-network_mode: none              # No network access
-security_opt:
-  - no-new-privileges:true      # Prevent privilege escalation
-cap_drop: [ALL]                 # Drop all Linux capabilities
-mem_limit: 2g                   # Memory limit
-cpu_quota: 100000               # CPU limit
-tmpfs: {/tmp: 'size=1g'}       # In-memory temp filesystem
-```
-
-### Threat Removal Techniques
-
-1. **Macro Stripping** - Automatic removal during Office → PDF conversion
-2. **JavaScript Elimination** - Scans and removes all JS from PDFs
-3. **Embedded File Removal** - Strips all embedded/attached files
-4. **Form & Action Removal** - Disables interactive PDF elements
-5. **Metadata Sanitization** - Removes EXIF, author, creation date, etc.
-6. **Pixel Reconstruction** - Ultimate sanitization via pixel rendering
-
-### Process Flow
-
-```mermaid
-graph TD
-    A[Upload File] --> B[VirusTotal Pre-Scan]
-    B --> C{Threat Detected?}
-    C -->|Yes| D[Flag for Notification]
-    C -->|No| D
-    D --> E[Spawn Isolated Container]
-    E --> F[Convert to PDF]
-    F --> G[Apply CDR]
-    G --> H[Render to Pixels]
-    H --> I[Reconstruct PDF]
-    I --> J[Validate Output]
-    J --> K[VirusTotal Post-Scan]
-    K --> L{Output Clean?}
-    L -->|Yes| M[Download Sanitized File]
-    L -->|No| N[Reject & Delete]
-    M --> O[Auto-Delete All Files]
-    N --> O
-```
-
-##  Zero Logging Policy
-
-CleanSheet is built with privacy as a fundamental principle. We guarantee that **no logs are kept ever**. 
-
-- **No Upload Logs**: CleanSheet does not log what files are uploaded, who uploaded them, or when they were uploaded.
-- **No Content Logs**: The contents of your documents are never logged, inspected, or recorded.
-- **No IP Logging**: CleanSheet does not store IP addresses or connection metadata of users accessing the service.
-- **Ephemeral Processing**: All processing happens in isolated containers that are completely destroyed immediately after the sanitization process is complete.
-
-Your data belongs exclusively to you. Once a file is processed and downloaded, it is permanently deleted, leaving zero trace on the system.
-
-##  Configuration
-
-### Environment Variables
-
-| Variable | Description | Default | Required |
-|----------|-------------|---------|----------|
-| `VIRUSTOTAL_API_KEY` | VirusTotal API key for scanning | None | No* |
-| `HOST_PWD` | Host working directory | `/app` | Yes |
-| `MAX_FILE_SIZE` | Maximum upload size | 100MB | No |
-
-*CleanSheet works without VirusTotal but scanning will be disabled
-
-### Docker Compose Configuration
-
-Edit `docker-compose.yml` to customize:
-
-- Port mapping (default: `10400:10400`)
-- Volume mounts
-- Memory/CPU limits
-- API keys
-
-##  Troubleshooting
-
-### Worker Container Fails to Build
-
-```bash
-# Rebuild worker image manually
-docker build -f Dockerfile.worker -t cleansheet-worker:latest .
-```
-
-### Permission Errors with Docker Socket
-
-```bash
-# Add your user to docker group
-sudo usermod -aG docker $USER
-# Logout and login for changes to take effect
-```
-
-### VirusTotal Rate Limiting
-
-Free tier: 4 requests/minute. If you hit limits:
-- Wait 60 seconds between uploads
-- Upgrade to premium API key
-- Disable VirusTotal (app will still sanitize)
-
-### Output File Empty
-
-Check worker logs:
-```bash
-docker-compose logs cleansheet
-```
-
-Common causes:
-- Corrupted input file
-- Unsupported file format
-- LibreOffice conversion failure
-
-##  Development
-
-### Project Structure
-
-```
-cleansheet/
-├── app.py                    # Main Flask application
-├── worker.py                 # Isolated sanitization worker
-├── Dockerfile                # Main service container
-├── Dockerfile.worker         # Worker container
-├── docker-compose.yml        # Orchestration config
-├── requirements.txt          # Python dependencies
-├── requirements-worker.txt   # Worker dependencies
-├── uploads/                  # Temporary upload storage
-└── output/                   # Temporary output storage
-```
-
-### Running in Development Mode
-
-```bash
-# Enable debug mode
-FLASK_DEBUG=1 docker-compose up
-```
-
-### Adding New File Format Support
-
-Edit `worker.py` and add conversion logic in the `convert_to_pdf()` function.
-
-##  Performance
-
-- **Processing Time**: 5-30 seconds depending on document size
-- **Memory Usage**: ~500MB per worker container
-- **Concurrent Jobs**: Limited by system resources
-- **Throughput**: ~100 documents/hour on 4-core system
-
-##  Limitations
-
-- Maximum file size: 100MB
-- No cloud storage integration
-- Single-server deployment only
-- No user authentication
-- No job queue for high volume
-
-##  CleanSheet vs Dangerzone
-
-While inspired by [Dangerzone](https://dangerzone.rocks/), CleanSheet offers some different features:
-
-| Feature | CleanSheet | Dangerzone |
-|---------|-----------|------------|
-| **Deployment** | Web-based service | Desktop application |
-| **Multi-user** | ✅ Yes | ❌ No |
-| **VirusTotal Integration** | ✅ Yes | ❌ No |
-| **Real-time Progress UI** | ✅ Yes | ✅ Yes |
-| **Container Isolation** | ✅ Yes | ✅ Yes |
-| **Platform** | Linux/Docker | Windows/Mac/Linux |
-| **OCR Support** | ❌ No | ✅ Yes |
-| **Best For** | Team/server deployments | Individual desktop use |
-
-**Use Dangerzone if:** You need a desktop application with OCR capabilities  
-**Use CleanSheet if:** You need a web service for teams or automated workflows
-
-
-##  License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-##  Disclaimer
-
-**Important:** CleanSheet is a security tool designed to remove threats from documents. However:
-
-- No security system is 100% effective
-- Always practice defense in depth
-- Sanitized documents should still be treated with caution
-- This tool is provided as-is without warranty
-- Use in production environments at your own risk
-- Not responsible for any damages or data loss
-
-##  Acknowledgments
-
-- **[Dangerzone](https://dangerzone.rocks/)** by [Freedom of the Press Foundation](https://freedom.press/) - The original inspiration for this project. Dangerzone pioneered the container-based document sanitization approach.
-- [VirusTotal](https://www.virustotal.com) for their excellent API
-- [Docker](https://www.docker.com) for containerization technology
-- [pdf2image](https://github.com/Belval/pdf2image) for PDF rendering
-- [LibreOffice](https://www.libreoffice.org) for document conversion
-- [ReportLab](https://www.reportlab.com) for PDF generation
-
-##  Related Projects
-
-- **[Dangerzone](https://github.com/freedomofpress/dangerzone)** - Desktop document sanitization application
-- **[QubesOS](https://www.qubes-os.org/)** - Security-focused operating system with similar isolation principles
-- **[Cuckoo Sandbox](https://cuckoosandbox.org/)** - Automated malware analysis system
-
-
----
-
-<div align="center">
-
-**Made with  by CyberBigfoot**
-
-*Standing on the shoulders of giants like Dangerzone*
-
-</div>
+Created by Grant. Inspired by [Dangerzone](https://dangerzone.rocks/). See [LICENSE](LICENSE) for the MIT license. [Project website](https://onlycyber.net/) · [Support the project](https://buymeacoffee.com/onlycyber)

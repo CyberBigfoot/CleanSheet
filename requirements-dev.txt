@@ -1,0 +1,6 @@
+-r requirements.txt
+-r requirements-worker.txt
+-r requirements-builder.txt
+pytest==9.2.0
+PyYAML==6.0.3
+ruff==0.17.7

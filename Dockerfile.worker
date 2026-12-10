@@ -1,32 +1,23 @@
-# Dockerfile.worker - Isolated sanitization container
-FROM python:3.11-slim
-
-# Install system dependencies for document processing
-RUN apt-get update && apt-get install -y \
-    poppler-utils \
-    libreoffice \
-    imagemagick \
-    ghostscript \
-    && rm -rf /var/lib/apt/lists/*
-
-# Configure ImageMagick to allow PDF operations (if policy.xml exists)
-RUN if [ -f /etc/ImageMagick-6/policy.xml ]; then \
-        sed -i 's/rights="none" pattern="PDF"/rights="read|write" pattern="PDF"/' /etc/ImageMagick-6/policy.xml; \
-    fi && \
-    if [ -f /etc/ImageMagick-7/policy.xml ]; then \
-        sed -i 's/rights="none" pattern="PDF"/rights="read|write" pattern="PDF"/' /etc/ImageMagick-7/policy.xml; \
-    fi
-
+FROM python:3.13-slim AS base
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp
 WORKDIR /worker
+COPY protocol.py ./
 
-# Copy worker requirements
-COPY requirements-worker.txt .
+FROM base AS render
+RUN apt-get update && apt-get install -y --no-install-recommends libreoffice-writer libreoffice-calc libreoffice-impress fonts-liberation fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/*
+COPY requirements-worker.txt ./
 RUN pip install --no-cache-dir -r requirements-worker.txt
+COPY cleansheet.xcd /usr/lib/libreoffice/share/registry/cleansheet.xcd
+COPY worker.py ./
+USER 65532:65532
+CMD ["python","worker.py","pdf","200"]
 
-# Copy worker script
-COPY worker.py .
-
-# Create processing directories
-RUN mkdir -p /worker/input /worker/output /worker/temp
-
-CMD ["python", "worker.py"]
+FROM base AS rebuild
+RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng \
+    && rm -rf /var/lib/apt/lists/*
+COPY requirements-builder.txt ./
+RUN pip install --no-cache-dir -r requirements-builder.txt
+COPY builder.py ./
+USER 65532:65532
+CMD ["python","builder.py"]

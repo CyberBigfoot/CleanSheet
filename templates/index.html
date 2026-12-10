@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>CleanSheet · Document security</title>
+<link rel="stylesheet" href="/static/style.css">
+<link rel="icon" href="/static/mark.svg" type="image/svg+xml">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<header><div class="wrap bar">
+  <a class="brand" href="/" aria-label="CleanSheet home"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M4 13 20 4l16 9-16 9zM4 20l16 9 16-9M4 27l16 9 16-9"/></svg>CleanSheet</a>
+  <span class="label">Document security</span>
+</div></header>
+<main class="wrap">
+<nav aria-label="Security tools">
+<button data-panel="documents" aria-pressed="true">Sanitize</button>
+<button data-panel="url" aria-pressed="false">URL</button>
+<button data-panel="domain" aria-pressed="false">Domain</button>
+<button data-panel="ip" aria-pressed="false">IP address</button>
+<button data-panel="email" aria-pressed="false">Email</button>
+<button data-panel="headers" aria-pressed="false">Headers</button>
+</nav>
+<section id="documents">
+<div class="intro"><h1>Sanitize documents</h1>
+<p>Rebuild each document as a separate, static PDF from its visible pages.</p></div>
+<noscript>Enable JavaScript to use the interactive tools, or use the HTTP API.</noscript>
+<form id="upload" method="post" enctype="multipart/form-data" data-limit="{{ limit }}" data-strict="{{ 'yes' if strict else 'no' }}">
+<label class="drop" id="drop">
+<svg viewBox="0 0 116 90" aria-hidden="true"><path class="shadow" d="m14 57 44-21 44 21-44 23z"/><path d="m14 49 44 22 44-22M14 57l44 22 44-22"/><path class="paper" d="m14 39 44-22 44 22-44 22z"/><path class="lines" d="m40 39 19-10m-10 15 29-14m-20 18 19-9"/><path class="beam" d="M7 41h102"/></svg>
+<strong id="chosen">Drop files here or <span>browse</span></strong>
+<small>PDF, Office, PNG or JPEG · Up to {{ '%g'|format(limit/1048576) }} MiB each</small>
+<input id="files" type="file" multiple required accept="{{ '.' + extensions|join(',.') }}" aria-label="Choose documents">
+</label>
+<p class="hint">Check the result before sharing. Forms become static, signatures lose validity, and some annotations may look different. Keep your originals.</p>
+<div class="settings">
+<label>PDF rendering quality<select name="dpi"><option value="120">120 DPI · Smaller</option><option value="200" selected>200 DPI · Standard</option><option value="300">300 DPI · Detailed</option></select></label>
+<label>External scanning<select name="scan" id="scan"><option value="off">Off · Keep on this server</option>
+<option value="hash" {% if not available %}disabled{% endif %}>VirusTotal · Hashes only</option>
+<option value="submit" {% if not available %}disabled{% endif %}>VirusTotal · Allow file uploads</option></select></label>
+</div>
+{% if strict %}<p class="warn">This server requires a completed external report with no detections before download. Choose a scanning option to continue.{% if not available %} Contact the administrator to configure VirusTotal.{% endif %}</p>{% endif %}
+<p id="privacy" class="hint">Files stay on this server during processing. Unclaimed results expire after {{ ttl }} seconds.{% if not available %} VirusTotal is unavailable on this server.{% endif %}</p>
+<label class="check warn" id="consentRow" hidden><input type="checkbox" id="consent">I authorize sending both original and rebuilt files to VirusTotal if their hashes are unknown. The service may retain or share them. I have removed sensitive information.</label>
+<label class="check"><input type="checkbox" name="ocr">Add searchable English text with offline OCR</label>
+<p class="hint">OCR can misread words. Without OCR, the PDF contains page images only.</p>
+<button class="primary" type="submit">Sanitize documents <span aria-hidden="true">→</span></button>
+</form>
+<div id="results" aria-live="polite" aria-relevant="additions text"></div>
+</section>
+{% for key,title,help,placeholder in [
+('url','Check a URL','A lookup sends the URL to VirusTotal in reversible form. Remove private links, tokens and personal information first. Fragments are omitted.','https://example.com'),
+('domain','Check a domain','Look up an existing VirusTotal domain report. Only enter a public domain.','example.com'),
+('ip','Check an IP address','Look up an existing VirusTotal report for a public IPv4 or IPv6 address.','Public IP address'),
+('email','Check an email address','Check syntax, mail records and a local disposable domain list. DNS receives the domain. These checks cannot verify the mailbox or sender.','name@example.com'),
+('headers','Inspect email headers','Read reported SPF, DKIM and DMARC results on this server. Anyone can forge pasted headers. Verify the receiving server before relying on them.','Paste the original message headers')
+] %}
+<section id="{{ key }}" hidden>
+<div class="intro"><h1>{{ title }}</h1><p>{{ help }}</p></div>
+<form class="lookup" method="post" data-key="{{ key }}">
+<label>{{ placeholder }}
+{% if key=='headers' %}<textarea name="value" rows="10" maxlength="65536" required spellcheck="false"></textarea>
+{% else %}<input name="value" type="{{ 'email' if key=='email' else 'text' }}" required maxlength="2048" autocomplete="off" spellcheck="false">{% endif %}</label>
+{% if key=='url' %}<label class="check"><input type="checkbox" name="consent" required>Send this URL to VirusTotal for lookup.</label>
+<label class="check"><input type="checkbox" name="submitUrl">If no report exists, also submit the URL for scanning. It may be visited, retained or shared.</label>{% endif %}
+{% if key in ('domain','url') %}<label class="check"><input type="checkbox" name="registration">Also query public WHOIS registration data for this domain.</label>{% endif %}
+{% if key in ('domain','url','ip') and not available %}<p class="warn">VirusTotal is unavailable on this server.</p>{% endif %}
+<button class="primary">Run check <span aria-hidden="true">→</span></button>
+</form><div class="result" aria-live="polite"></div>
+</section>
+{% endfor %}
+<footer>CleanSheet <span>Review visible links, QR codes and instructions in every rebuilt file.</span></footer>
+</main>
+</body></html>
