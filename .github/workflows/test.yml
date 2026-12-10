@@ -7,8 +7,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: "3.13"
       - run: python -m pip install -r requirements-dev.txt
@@ -18,7 +18,13 @@ jobs:
       - run: docker compose config -q && docker compose up -d --build
       - name: Check the deployed Office, OCR and PDF pipeline
         run: |
-          curl -fsS --retry 15 --retry-connrefused --retry-delay 2 http://127.0.0.1:10400/health
+          # Docker can accept the connection and reset it while Gunicorn starts.
+          curl -fsS --max-time 3 --retry 30 --retry-all-errors --retry-delay 2 --retry-max-time 65 http://127.0.0.1:10400/health
           VERIFY_OCR=1 python tests/smoke.py
+      - name: Show container startup diagnostics
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --tail=50 broker cleansheet
       - if: always()
         run: docker compose down -v
