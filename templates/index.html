@@ -112,9 +112,9 @@
 </section>
 {% endfor %}
 </div>
-<footer><details><summary>{{ icon('lock') }}Privacy and retention</summary>
-<p>CleanSheet uses temporary files and closes the original after processing. Downloads are single-use on the server. Unclaimed results expire after {{ ttl }} seconds.</p>
-<p>Browser downloads, proxy logs and data shared with external services may persist separately.</p>
-</details><span>Review visible links, QR codes and instructions in every rebuilt file.</span></footer>
+<footer>
+{% include "footer.local.html" ignore missing %}
+<span>Review visible links, QR codes and instructions in every rebuilt file.</span>
+</footer>
 </main>
 </body></html>

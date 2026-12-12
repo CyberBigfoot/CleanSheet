@@ -462,6 +462,7 @@ footer {
   font-size: .82rem;
   text-shadow: 0 1px 4px var(--bg), 0 0 7px var(--bg);
 }
+footer > span:only-child { margin-inline: auto; text-align: center; }
 footer summary { gap: 7px; }
 footer summary::after { content: "+"; }
 footer details[open] summary::after { content: "−"; }
