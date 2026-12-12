@@ -14,11 +14,21 @@ const states = new Set([
   "unavailable",
   "failed",
 ]);
+const headings = {
+  registration: "Domain information (WHOIS)",
+  reported_authentication: "Authentication results",
+  routing: "Routing path",
+  spf: "SPF",
+  dkim: "DKIM",
+  dmarc: "DMARC",
+  asn: "ASN",
+  mx: "MX records",
+};
 function describe(data) {
   const list = element("dl");
   for (const [key, value] of Object.entries(data)) {
     if (key === "analysis_id" || value == null) continue;
-    const term = element("dt", key.replaceAll("_", " "));
+    const term = element("dt", headings[key] || key.replaceAll("_", " "));
     const detail = element("dd");
     if (Array.isArray(value)) {
       if (!value.length) detail.textContent = "None reported";
@@ -112,24 +122,12 @@ const form = $("upload"),
   drop = $("drop"),
   files = $("files"),
   scan = $("scan");
-const defaultPrivacy = $("privacy").textContent;
 function policyChanged() {
-  const submit = scan.value === "submit";
-  scan.setCustomValidity(
-    form.dataset.strict === "yes" && scan.value === "off"
-      ? "Choose an external scanning option to continue."
-      : "",
-  );
-  $("consentRow").hidden = !submit;
-  $("consent").required = submit;
+  if (scan.disabled) scan.checked = false;
+  scan.setAttribute("aria-describedby", scan.checked ? "hashInfo" : "privacy");
+  $("privacy").hidden = scan.checked;
+  $("scanOptions").hidden = !scan.checked;
   $("consent").checked = false;
-  $("privacy").textContent =
-    scan.value === "off"
-      ? defaultPrivacy
-      : "VirusTotal receives fingerprints of both files. " +
-        (submit
-          ? "Unknown files up to 32 MiB may also be sent in full."
-          : "File contents stay on this server.");
 }
 scan.onchange = policyChanged;
 policyChanged();
@@ -144,13 +142,85 @@ for (const type of ["dragenter", "dragleave", "drop"]) {
     drop.classList.toggle("over", type === "dragenter"),
   );
 }
+const scanLabels = {
+  completed: "No detections",
+  flagged: "Flagged",
+  pending: "Pending",
+  unavailable: "Unavailable",
+  unknown: "No report",
+  skipped: "Skipped",
+};
+function processingSteps(row, settings) {
+  const list = element("ol", undefined, "steps");
+  list.setAttribute("aria-label", "Sanitization steps");
+  // Rendering and reconstruction run together, page by page.
+  const steps = [
+    ["upload", "Upload document"],
+    ["queued", "Wait for a worker"],
+    ["original_scan", "Check original with VirusTotal"],
+    ["isolation", "Start isolated containers and open document"],
+    ["pages", "Render visible pages to pixels (CDR)"],
+    ["pages", "Rebuild PDF pages" + (settings.ocr === "on" ? " with OCR" : "")],
+    ["validation", "Validate PDF structure and page pixels"],
+    ["workers", "Receive PDF and confirm both containers exited"],
+    ["output_scan", "Check rebuilt PDF with VirusTotal"],
+    ["release", "Check download policy"],
+  ].map(([stage, label]) => {
+    const item = element("li");
+    const value = element("span");
+    item.append(element("span", label), value);
+    list.append(item);
+    return { stage, item, value };
+  });
+  row.append(list);
+  return (report, interrupted = false) => {
+    const current = steps.findIndex((step) => step.stage === report.stage);
+    const finished = report.state === "ready" || report.state === "flagged";
+    steps.forEach(({ stage, item, value }, index) => {
+      let state = "waiting";
+      let text = "Waiting";
+      if (stage.endsWith("_scan") && settings.scan === "off") {
+        text = "Skipped";
+      } else if (stage.endsWith("_scan") && report[stage]) {
+        state = report[stage].state;
+        text = scanLabels[state];
+      } else if (stage === "release" && report.state === "flagged") {
+        state = "flagged";
+        text = "Withdrawn";
+      } else if (finished || index < current) {
+        state = "completed";
+        text = "Done";
+      } else if (stage === report.stage) {
+        if (report.state === "failed" || interrupted) {
+          state = "failed";
+          text = stage === "release" ? "Blocked" : "Failed";
+          if (interrupted) text = "Interrupted";
+        } else {
+          state = "active";
+          text =
+            stage === "pages"
+              ? (report.processed || 0) + " / " + report.source_pages
+              : "In progress";
+        }
+      } else if (report.state === "failed" || interrupted) {
+        text = interrupted ? "Unconfirmed" : "Not run";
+      }
+      item.className = state;
+      if (value.textContent !== text) value.textContent = text;
+    });
+  };
+}
 async function processFile(file, settings) {
   const row = element("article"),
     status = element("p", "Uploading…");
   const bar = element("progress");
   bar.setAttribute("aria-label", "Pages rebuilt");
   row.append(element("h2", file.name), status, bar);
-  $("results").append(row);
+  const updateSteps = processingSteps(row, settings);
+  let report = { stage: "upload" };
+  updateSteps(report);
+  $("results").prepend(row);
+  row.scrollIntoView({ block: "nearest" });
   const urls = [];
   try {
     if (file.size > Number(form.dataset.limit))
@@ -162,8 +232,9 @@ async function processFile(file, settings) {
       await request("/api/jobs", { method: "POST", body: data })
     ).json();
     const path = "/api/jobs/" + encodeURIComponent(id);
-    let report,
-      failures = 0;
+    report = { stage: "queued" };
+    updateSteps(report);
+    let failures = 0;
     while (true) {
       try {
         report = await (await request(path)).json();
@@ -173,6 +244,7 @@ async function processFile(file, settings) {
         await pause(1500);
         continue;
       }
+      updateSteps(report);
       const text =
         report.message +
         (report.source_pages
@@ -196,6 +268,7 @@ async function processFile(file, settings) {
     let reportButton = reportLink(report, urls);
     row.append(reportButton, details);
     if (report.state === "failed") throw new Error(report.message);
+    status.textContent = "Fetching the validated PDF…";
     const pdf = await (
       await request(path + "/download", { method: "POST" })
     ).blob();
@@ -222,6 +295,7 @@ async function processFile(file, settings) {
           "A later scan flagged the rebuilt PDF. The download was withdrawn. Avoid opening any saved copy.";
         status.textContent = report.message;
         status.className = "warn";
+        updateSteps(report);
         URL.revokeObjectURL(download.href);
         download.remove();
         return;
@@ -247,6 +321,7 @@ async function processFile(file, settings) {
     ]) {
       pendingCheck(report[key], label, row, (updated) => {
         report[key] = updated;
+        updateSteps(report);
         showVerdict();
         details.lastElementChild.replaceWith(describe(report));
         URL.revokeObjectURL(reportButton.href);
@@ -257,6 +332,8 @@ async function processFile(file, settings) {
     }
   } catch (error) {
     bar.remove();
+    if (!report.state || report.state === "running" || report.state === "queued")
+      updateSteps(report, true);
     status.textContent =
       error.message + " Select the file and submit again to retry.";
     status.className = "warn";
@@ -282,12 +359,14 @@ form.onsubmit = async (event) => {
   event.preventDefault();
   const selected = Array.from(files.files);
   const settings = {
-    scan: scan.value,
+    scan: !scan.checked ? "off" : $("consent").checked ? "submit" : "hash",
     dpi: form.elements.dpi.value,
     ocr: form.elements.ocr.checked ? "on" : "off",
     consent: $("consent").checked ? "yes" : "no",
   };
-  const controls = Array.from(form.elements);
+  const controls = Array.from(form.elements).filter(
+    (control) => !control.disabled,
+  );
   controls.forEach((control) => (control.disabled = true));
   try {
     for (const file of selected) await processFile(file, settings);

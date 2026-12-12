@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 960" fill="none">
+  <defs>
+    <radialGradient id="glow">
+      <stop stop-color="#02eaff" stop-opacity=".6"/><stop offset="1" stop-color="#0095ff" stop-opacity="0"/>
+    </radialGradient>
+    <g id="pin">
+      <circle r="19" fill="url(#glow)"/><circle r="2.5" fill="#88ffff"/>
+    </g>
+    <g id="via" stroke="#2ae5ff"><circle r="3.5"/><circle r=".8"/></g>
+    <g id="bus" stroke="#17cfff" stroke-width="1.2" opacity=".47">
+      <path d="M0 24H82L172 114H236L301 49H440"/>
+      <path d="M0 38H76L166 128H242L307 63H380"/>
+      <path d="M0 52H70L160 142H248L277 113"/>
+      <path d="M0 66H64L154 156H254L301 109H337"/>
+      <path d="M0 80H58L148 170H260L307 123H356"/>
+      <path d="M0 187H72L89 170H130L143 183H319"/>
+      <path d="M0 201H78L95 184H124L137 197H228"/>
+      <path d="M0 215H84L101 198H118L156 236H209"/>
+    </g>
+  </defs>
+  <g stroke="#1596e9" stroke-width="1.3" opacity=".65">
+    <path d="M0 16H112L150 54H238L292 0M0 30H106L144 68H244L312 0"/>
+    <path d="M203 0V26L189 40H158L118 0M323 11H452L463 0M261 95L307 49H410L428 31H520"/>
+    <path d="M0 311H52L90 273H117L157 313V369L215 427H286"/>
+    <path d="M0 325H58L96 287H111L143 319V374L211 442H260"/>
+    <path d="M0 339H64L101 302 129 330V381L207 459H243"/>
+    <path d="M0 353H70L101 322 115 336V387L192 464M0 410H35L70 375H94"/>
+    <path d="M0 445H43L74 414H89L144 469V523L210 589H349"/>
+    <path d="M0 459H49L80 428H83L130 475V529L204 603H248"/>
+    <path d="M0 495H46L67 474H94L112 492V535L162 585"/>
+    <path d="M0 520H38L69 551V576L39 606H0M0 535H32L55 558V570L33 592H0"/>
+    <path d="M91 533V578L141 628H223M113 600 127 614"/>
+    <path d="M0 631H28L68 591 119 642H201M0 645H34L68 611 113 656H312"/>
+    <path d="M0 883H126L166 843H260M0 897H132L172 857H250M0 935H74L98 911H140L178 873H228"/>
+    <path d="M218 960V918L273 863H340M232 960V924L279 877H382L414 909H499"/>
+  </g>
+  <use href="#bus" y="64"/><use href="#bus" transform="translate(0 900) scale(1 -1)"/>
+  <g opacity=".78">
+    <use href="#via" x="380" y="127"/><use href="#via" x="277" y="177"/>
+    <use href="#via" x="94" y="375"/><use href="#via" x="162" y="585"/>
+    <use href="#via" x="209" y="664"/><use href="#via" x="260" y="843"/>
+    <use href="#via" x="192" y="464"/><use href="#via" x="520" y="31"/>
+  </g>
+  <use href="#pin" x="410" y="49"/><use href="#pin" x="82" y="88"/>
+  <use href="#pin" x="166" y="192"/><use href="#pin" x="58" y="325"/>
+  <use href="#pin" x="130" y="529"/><use href="#pin" x="33" y="592"/>
+  <use href="#pin" x="89" y="730"/><use href="#pin" x="132" y="897"/>
+  <use href="#pin" x="382" y="877"/>
+</svg>

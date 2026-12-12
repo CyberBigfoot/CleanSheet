@@ -4,73 +4,117 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>CleanSheet · Document security</title>
+<title>CleanSheet · Advanced Security Suite</title>
 <link rel="stylesheet" href="/static/style.css">
 <link rel="icon" href="/static/mark.svg" type="image/svg+xml">
 <script src="/static/app.js" defer></script>
 </head>
 <body>
+{% macro icon(name) -%}
+{% set paths = {
+  'documents': 'M14 2H5v20h14V7l-5-5v6h5M8 14l3 3 5-5',
+  'url': 'M10 14l4-4M8 11l-3 3a4 4 0 0 0 5.7 5.7l3-3M16 13l3-3a4 4 0 0 0-5.7-5.7l-3 3',
+  'domain': 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2a16 16 0 0 1 0 20 16 16 0 0 1 0-20',
+  'ip': 'M9 3h6v6H9zM2 15h6v6H2zM16 15h6v6h-6zM12 9v3M5 15v-3h14v3',
+  'email': 'M2 5h20v14H2zM2 6l10 8L22 6',
+  'headers': 'M7 7l-5 5 5 5M17 7l5 5-5 5M14 3l-4 18',
+  'settings': 'M3 6h4m4 0h10M3 12h11m4 0h3M3 18h6m4 0h8M7 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M14 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0M9 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
+  'upload': 'M12 16V3m-5 5 5-5 5 5M3 14v6h18v-6',
+  'shield': 'M12 2l9 4v5q0 7-9 11-9-4-9-11V6zM8 12l3 3 5-6',
+  'info': 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 11v5M12 7v.5',
+  'layers': 'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
+  'cube': 'M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10',
+  'scan': 'M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5M2 12h20M8 8h8M8 16h8',
+  'lock': 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3'
+} %}
+<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ paths[name] }}"/></svg>
+{%- endmacro %}
 <header><div class="wrap bar">
-  <a class="brand" href="/" aria-label="CleanSheet home"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M4 13 20 4l16 9-16 9zM4 20l16 9 16-9M4 27l16 9 16-9"/></svg>CleanSheet</a>
-  <span class="label">Document security</span>
+  <a class="brand" href="/" aria-label="CleanSheet home">
+    <img class="mark" src="/static/mark.svg" alt="">
+    <span><img src="/static/wordmark.svg" alt="CleanSheet">
+      <span class="label">Advanced Security Suite</span></span>
+  </a>
 </div></header>
 <main class="wrap">
+<div class="workspace">
 <nav aria-label="Security tools">
-<button data-panel="documents" aria-pressed="true">Sanitize</button>
-<button data-panel="url" aria-pressed="false">URL</button>
-<button data-panel="domain" aria-pressed="false">Domain</button>
-<button data-panel="ip" aria-pressed="false">IP address</button>
-<button data-panel="email" aria-pressed="false">Email</button>
-<button data-panel="headers" aria-pressed="false">Headers</button>
+{% for panel, label in [('documents','Sanitize'), ('url','Check URL'), ('domain','Check domain'), ('ip','Check IP'), ('email','Check email'), ('headers','Analyze headers')] %}
+<button data-panel="{{ panel }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ icon(panel) }}{{ label }}</button>
+{% endfor %}
 </nav>
 <section id="documents">
-<div class="intro"><h1>Sanitize documents</h1>
-<p>Rebuild each document as a separate, static PDF from its visible pages.</p></div>
 <noscript>Enable JavaScript to use the interactive tools, or use the HTTP API.</noscript>
-<form id="upload" method="post" enctype="multipart/form-data" data-limit="{{ limit }}" data-strict="{{ 'yes' if strict else 'no' }}">
+<form id="upload" method="post" enctype="multipart/form-data" data-limit="{{ limit }}">
+<div class="source">
+<h1>{{ icon('upload') }}Document upload</h1>
 <label class="drop" id="drop">
-<svg viewBox="0 0 116 90" aria-hidden="true"><path class="shadow" d="m14 57 44-21 44 21-44 23z"/><path d="m14 49 44 22 44-22M14 57l44 22 44-22"/><path class="paper" d="m14 39 44-22 44 22-44 22z"/><path class="lines" d="m40 39 19-10m-10 15 29-14m-20 18 19-9"/><path class="beam" d="M7 41h102"/></svg>
+<span class="scanner" aria-hidden="true"></span>
 <strong id="chosen">Drop files here or <span>browse</span></strong>
-<small>PDF, Office, PNG or JPEG · Up to {{ '%g'|format(limit/1048576) }} MiB each</small>
+<small>PDF, DOC/DOCX, XLS/XLSX, PPT/PPTX, ODT, RTF, PNG or JPEG</small>
+<small>Up to {{ '%g'|format(limit/1048576) }} MiB per file</small>
 <input id="files" type="file" multiple required accept="{{ '.' + extensions|join(',.') }}" aria-label="Choose documents">
 </label>
-<p class="hint">Check the result before sharing. Forms become static, signatures lose validity, and some annotations may look different. Keep your originals.</p>
-<div class="settings">
-<label>PDF rendering quality<select name="dpi"><option value="120">120 DPI · Smaller</option><option value="200" selected>200 DPI · Standard</option><option value="300">300 DPI · Detailed</option></select></label>
-<label>External scanning<select name="scan" id="scan"><option value="off">Off · Keep on this server</option>
-<option value="hash" {% if not available %}disabled{% endif %}>VirusTotal · Hashes only</option>
-<option value="submit" {% if not available %}disabled{% endif %}>VirusTotal · Allow file uploads</option></select></label>
+<p class="hint">{{ icon('info') }}Keep your originals. Forms become static, signatures lose validity and some annotations may look different.</p>
 </div>
-{% if strict %}<p class="warn">This server requires a completed external report with no detections before download. Choose a scanning option to continue.{% if not available %} Contact the administrator to configure VirusTotal.{% endif %}</p>{% endif %}
-<p id="privacy" class="hint">Files stay on this server during processing. Unclaimed results expire after {{ ttl }} seconds.{% if not available %} VirusTotal is unavailable on this server.{% endif %}</p>
-<label class="check warn" id="consentRow" hidden><input type="checkbox" id="consent">I authorize sending both original and rebuilt files to VirusTotal if their hashes are unknown. The service may retain or share them. I have removed sensitive information.</label>
-<label class="check"><input type="checkbox" name="ocr">Add searchable English text with offline OCR</label>
-<p class="hint">OCR can misread words. Without OCR, the PDF contains page images only.</p>
-<button class="primary" type="submit">Sanitize documents <span aria-hidden="true">→</span></button>
+<div class="settings">
+<h2>{{ icon('settings') }}Processing options</h2>
+<div class="scanning">
+<label class="check"><input type="checkbox" id="scan" aria-describedby="privacy" {% if not available %}disabled{% elif strict %}required{% endif %}>Include VirusTotal Scan</label>
+<p id="privacy" class="hint">
+{% if not available %}VirusTotal is unavailable. Set <code>VIRUSTOTAL_API_KEY</code> in the server’s .env file and recreate the web container.
+{% elif strict %}Select this option to check both files by fingerprint.
+{% else %}Leave unchecked to keep both files and their fingerprints on this server.{% endif %}
+</p>
+<div id="scanOptions" hidden>
+<p class="hint" id="hashInfo">CleanSheet sends SHA-256 fingerprints of both files to VirusTotal to find existing reports. A fingerprint can identify a known file.</p>
+<label class="check"><input type="checkbox" id="consent" aria-describedby="disclaimer">I also authorize VirusTotal uploads. CleanSheet can send the original or rebuilt file if it has no report and is 32 MiB or smaller.</label>
+<p id="disclaimer" class="hint warn">VirusTotal is a third party and may retain or share uploads. Never submit passwords, payment details or confidential documents.</p>
+</div>
+{% if strict %}<p class="warn hint">This server requires a completed VirusTotal report with no detections for the rebuilt PDF before download.</p>{% endif %}
+</div>
+<div class="ocr"><label class="check"><input type="checkbox" name="ocr">Searchable text (OCR)</label>
+<p class="hint">Add an English text layer offline. OCR can misread words. Without OCR, pages are images only.</p></div>
+<label>PDF rendering quality<select name="dpi"><option value="120">120 DPI · Smaller</option><option value="200" selected>200 DPI · Standard</option><option value="300">300 DPI · Detailed</option></select></label>
+<button class="primary" type="submit" {% if strict and not available %}disabled{% endif %}>{{ icon('shield') }}Sanitize documents</button>
+</div>
 </form>
 <div id="results" aria-live="polite" aria-relevant="additions text"></div>
+<div class="protocol">
+<h2>Enhanced Security Protocol</h2>
+<ul>
+<li>{{ icon('layers') }}<span>Content Disarm &amp; Reconstruction (CDR) turns each visible page into pixels inside an isolated container.</span></li>
+<li>{{ icon('cube') }}<span>A second container builds a static PDF without the original macros, scripts or embedded objects.</span></li>
+<li>{{ icon('scan') }}<span>Optional VirusTotal checks show antivirus findings for the original and the rebuilt PDF.</span></li>
+</ul></div>
 </section>
-{% for key,title,help,placeholder in [
-('url','Check a URL','A lookup sends the URL to VirusTotal in reversible form. Remove private links, tokens and personal information first. Fragments are omitted.','https://example.com'),
-('domain','Check a domain','Look up an existing VirusTotal domain report. Only enter a public domain.','example.com'),
-('ip','Check an IP address','Look up an existing VirusTotal report for a public IPv4 or IPv6 address.','Public IP address'),
-('email','Check an email address','Check syntax, mail records and a local disposable domain list. DNS receives the domain. These checks cannot verify the mailbox or sender.','name@example.com'),
-('headers','Inspect email headers','Read reported SPF, DKIM and DMARC results on this server. Anyone can forge pasted headers. Verify the receiving server before relying on them.','Paste the original message headers')
+{% for key,title,features,help,label,placeholder,action in [
+('url','URL Security Scanner',['Check VirusTotal for reports of phishing, malware or suspicious activity.','Request a fresh scan if the link is unknown, or look up the domain’s registrar and registration dates with WHOIS.'],'VirusTotal receives the full URL including query parameters. Fragments are omitted. Remove private links, tokens and personal information first.','Enter URL to check','https://example.com','Check URL'),
+('domain','Domain Reputation Checker',['Review antivirus engine findings and the date of the latest VirusTotal analysis.','Use WHOIS to check registration and expiration dates, registrar and organization when available.'],'Enter a public domain only. VirusTotal receives the domain name.','Enter domain to check','example.com','Check domain'),
+('ip','IP Reputation Analyzer',['Review malicious and suspicious verdicts from responding security engines.','See the network owner, autonomous system number (ASN), country and reputation tags when available.'],'This lookup sends a public IPv4 or IPv6 address to VirusTotal.','Enter IP address to check','8.8.8.8','Check IP'),
+('email','Email Security Analyzer',['Validate the address format and check the domain against a local list of disposable email providers.','Look up mail exchange (MX) records to see how the domain handles incoming email.'],'DNS receives the domain. These checks cannot verify the mailbox or sender.','Enter email address','name@example.com','Validate email'),
+('headers','Analyze Email Headers',['Review SPF, DKIM and DMARC results reported by each receiving server.','Trace the routing path and compare the sender and return-path domains for signs of spoofing.'],'CleanSheet processes headers locally. Pasted headers can be forged. Verify the receiving server before relying on them.','Paste email headers','','Analyze headers')
 ] %}
 <section id="{{ key }}" hidden>
-<div class="intro"><h1>{{ title }}</h1><p>{{ help }}</p></div>
+<div class="intro"><h1>{{ icon(key) }}{{ title }}</h1>
+<ul>{% for feature in features %}<li>{{ feature }}</li>{% endfor %}</ul>
+<p class="hint">{{ help }}</p></div>
 <form class="lookup" method="post" data-key="{{ key }}">
-<label>{{ placeholder }}
+<label>{{ label }}
 {% if key=='headers' %}<textarea name="value" rows="10" maxlength="65536" required spellcheck="false"></textarea>
-{% else %}<input name="value" type="{{ 'email' if key=='email' else 'text' }}" required maxlength="2048" autocomplete="off" spellcheck="false">{% endif %}</label>
+{% else %}<input name="value" placeholder="{{ placeholder }}" type="{{ 'email' if key=='email' else 'text' }}" required maxlength="2048" autocomplete="off" spellcheck="false">{% endif %}</label>
 {% if key=='url' %}<label class="check"><input type="checkbox" name="consent" required>Send this URL to VirusTotal for lookup.</label>
 <label class="check"><input type="checkbox" name="submitUrl">If no report exists, also submit the URL for scanning. It may be visited, retained or shared.</label>{% endif %}
 {% if key in ('domain','url') %}<label class="check"><input type="checkbox" name="registration">Also query public WHOIS registration data for this domain.</label>{% endif %}
 {% if key in ('domain','url','ip') and not available %}<p class="warn">VirusTotal is unavailable on this server.</p>{% endif %}
-<button class="primary">Run check <span aria-hidden="true">→</span></button>
+<button class="primary">{{ icon(key) }}{{ action }}</button>
 </form><div class="result" aria-live="polite"></div>
 </section>
 {% endfor %}
-<footer>CleanSheet <span>Review visible links, QR codes and instructions in every rebuilt file.</span></footer>
+</div>
+<footer><details><summary>{{ icon('lock') }}Privacy and retention</summary>
+<p>CleanSheet uses temporary files and closes the original after processing. Downloads are single-use on the server. Unclaimed results expire after {{ ttl }} seconds.</p>
+<p>Browser downloads, proxy logs and data shared with external services may persist separately.</p>
+</details><span>Review visible links, QR codes and instructions in every rebuilt file.</span></footer>
 </main>
 </body></html>

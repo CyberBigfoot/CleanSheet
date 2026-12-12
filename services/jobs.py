@@ -49,19 +49,20 @@ def rebuild(source, target, ext, dpi, ocr, update):
             if exact(stream, 1) != b"N":
                 raise ValueError("Missing page count")
             count = pages(COUNT.unpack(exact(stream, COUNT.size))[0])
-            update("Rendering pages", source_pages=count)
+            update("Rendering and rebuilding pages", stage="pages", source_pages=count)
             for index in range(1, count + 1):
                 if exact(stream, 1) != b"P" or COUNT.unpack(exact(stream, COUNT.size))[0] != index:
                     raise ValueError("Incomplete page")
-                update(
-                    "Checking rebuilt PDF" if index == count else "Rebuilding pages",
-                    processed=index,
-                )
+                if index == count:
+                    update("Assembling and validating the PDF", stage="validation", processed=index)
+                else:
+                    update("Rendering and rebuilding pages", processed=index)
             if exact(stream, 1) != b"F":
                 raise ValueError("Missing result")
             actual, size = RESULT.unpack(exact(stream, RESULT.size))
             if actual != count or not 0 < size <= MAX_OUTPUT:
                 raise ValueError("Invalid result")
+            update("Receiving the PDF and confirming worker exit", stage="workers")
             remaining = size
             while remaining:
                 chunk = exact(stream, min(65536, remaining))
@@ -78,7 +79,9 @@ def rebuild(source, target, ext, dpi, ocr, update):
 @dataclass
 class Job:
     token: str = field(default_factory=lambda: secrets.token_urlsafe(32))
-    info: dict = field(default_factory=lambda: dict(state="queued", message="Waiting for a worker"))
+    info: dict = field(
+        default_factory=lambda: dict(state="queued", stage="queued", message="Waiting for a worker")
+    )
     output: object = None
     expires: float = float("inf")
     done: threading.Event = field(default_factory=threading.Event)
@@ -141,14 +144,20 @@ class Queue:
         success = False
         try:
             with source:
-                update("Checking original" if mode != "off" else "Preparing document")
+                if mode != "off":
+                    update("Checking the original with VirusTotal", stage="original_scan")
                 before = scans.scan_file(source, mode, update, "." + ext)
-                update("Converting and rendering in isolation", original_scan=before)
+                update(
+                    "Starting isolated workers and opening the document",
+                    stage="isolation",
+                    original_scan=before,
+                )
                 target = tempfile.TemporaryFile()
                 rebuild(source, target, ext, dpi, ocr, update)
-            update("Checking rebuilt PDF" if mode != "off" else "Preparing download")
+            if mode != "off":
+                update("Checking the rebuilt PDF with VirusTotal", stage="output_scan")
             after = scans.scan_file(target, mode, update, ".pdf")
-            update("Finalizing", output_scan=after)
+            update("Checking download policy", stage="release", output_scan=after)
             if after["state"] == "flagged":
                 failure = "The rebuilt PDF was flagged. The download was withheld."
                 return

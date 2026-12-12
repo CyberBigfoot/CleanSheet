@@ -1,0 +1,35 @@
+CleanSheet
+Advanced Security Suite
+
+This is the complete source distribution. It includes the web interface,
+document workers and Docker Compose setup. Docker images build on first use.
+
+Quick start
+
+1. Install Docker with Linux containers and Docker Compose v2.
+2. Extract the entire ZIP. Open a terminal in the CleanSheet folder that
+   contains docker-compose.yml.
+3. With an internet connection, run
+
+   docker compose up -d --build
+
+4. Open http://127.0.0.1:10400/ on the computer running Docker.
+   The builder-image and render-image containers exit after setup.
+   The broker and cleansheet services should remain running.
+
+To stop CleanSheet, run
+
+   docker compose down
+
+Optional VirusTotal features
+
+Local document processing works without an API key. To enable VirusTotal,
+copy .env.example to .env, set VIRUSTOTAL_API_KEY to your own key and run
+
+   docker compose up -d --force-recreate cleansheet
+
+Keep your .env private. Review the upload consent options before scanning.
+Keep the original document and check the rebuilt PDF before sharing.
+
+See README.md for supported formats, privacy, security, upgrades and
+network deployment. See LICENSE for the MIT license.

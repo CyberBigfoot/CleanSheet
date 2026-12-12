@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 196" fill="none">
+  <defs>
+    <linearGradient id="rail" x2="1" y2=".22">
+      <stop stop-color="#2ac7ff"/><stop offset=".44" stop-color="#67faff"/>
+      <stop offset=".7" stop-color="#598bff"/><stop offset="1" stop-color="#be80ff"/>
+    </linearGradient>
+    <linearGradient id="base" x2="0" y2="1">
+      <stop stop-color="#203681"/><stop offset="1" stop-color="#113959"/>
+    </linearGradient>
+    <linearGradient id="face" x2=".88" y2="1">
+      <stop stop-color="#2a85b5"/><stop offset=".3" stop-color="#12406a"/>
+      <stop offset=".7" stop-color="#182d62"/><stop offset="1" stop-color="#613db2"/>
+    </linearGradient>
+    <linearGradient id="light" x2="0" y2="1">
+      <stop stop-color="#0ebaff" stop-opacity="0"/><stop offset="1" stop-color="#17e8ff" stop-opacity=".45"/>
+    </linearGradient>
+    <radialGradient id="pool">
+      <stop stop-color="#54edff" stop-opacity=".9"/><stop offset="1" stop-color="#107bff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="glow" x="-70%" y="-70%" width="240%" height="240%">
+      <feGaussianBlur stdDeviation="4"/>
+    </filter>
+    <path id="plate" d="M66 137 154 103Q160 101 166 103L254 137Q260 140 254 143L166 177Q160 179 154 177L66 143Q60 140 66 137Z"/>
+    <path id="page" d="M118 116V27Q118 19 126 19H176L202 45V116Q202 124 194 124H126Q118 124 118 116Z"/>
+    <path id="arrow" d="M144 78 160 62 176 78M160 63V100"/>
+    <path id="spark" d="M0-4V4M-4 0H4"/>
+  </defs>
+  <ellipse cx="160" cy="151" rx="135" ry="45" fill="url(#pool)" opacity=".34"/>
+  <g stroke="url(#rail)" stroke-width="1.4" stroke-linejoin="round">
+    <use href="#plate" y="12" fill="#0c1234" opacity=".48"/>
+    <use href="#plate" y="6" fill="#172555" opacity=".8"/>
+    <use href="#plate" fill="url(#base)"/>
+    <use href="#plate" stroke-width="4" filter="url(#glow)"/>
+    <use href="#plate" transform="translate(32 28) scale(.8)" opacity=".65"/>
+  </g>
+  <ellipse cx="160" cy="137" rx="77" ry="22" fill="url(#pool)"/>
+  <path fill="url(#light)" d="M86 49H234L215 140Q160 162 105 140Z"/>
+  <path stroke="#56eeff" opacity=".48" stroke-dasharray="20 9 2 5" d="M98 77V132M107 117V48M213 60V133M221 121V95"/>
+  <g stroke="url(#rail)" stroke-width="2.4" stroke-linejoin="round">
+    <use href="#page" transform="translate(-9 4)" opacity=".35" fill="#104c82"/>
+    <use href="#page" stroke-width="6" filter="url(#glow)" opacity=".8"/>
+    <use href="#page" fill="url(#face)"/>
+    <path d="M176 19V39Q176 45 182 45H202Z" fill="#5e73cf" stroke="#92eeff"/>
+  </g>
+  <path d="M120 28Q120 21 127 21H175L120 76Z" fill="#8deaff" opacity=".09"/>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <use href="#arrow" stroke="#00faff" stroke-width="8" filter="url(#glow)"/>
+    <use href="#arrow" stroke="#b9ffff" stroke-width="5"/>
+    <g stroke="#48efff" stroke-width="1.6">
+      <use href="#spark" x="74" y="74"/><use href="#spark" x="234" y="34"/>
+      <use href="#spark" x="255" y="99" stroke="#bd9dff"/><use href="#spark" x="50" y="117" opacity=".55"/>
+    </g>
+  </g>
+  <path fill="#5bf1ff" d="M79 105h4v4h-4zM94 37h3v3h-3zM51 54h2v2h-2zM224 80h3v3h-3zM253 51h2v2h-2z"/>
+  <path fill="#be93ff" d="M241 66h5v5h-5zM270 116h3v3h-3zM87 56h3v3h-3z"/>
+</svg>

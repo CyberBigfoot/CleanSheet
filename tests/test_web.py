@@ -1,6 +1,6 @@
 import io
 import time
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import pytest
 import requests
@@ -47,6 +47,77 @@ def start(client, **extra):
     job = app.queue.records[token]
     assert job.done.wait(3)
     return "/api/jobs/" + token, job
+
+
+def test_scan_control_visible_with_and_without_key(client, monkeypatch):
+    monkeypatch.setattr(scans, "KEY", "")
+    page = client.get("/").get_data(as_text=True)
+    assert "Include VirusTotal Scan" in page and "VIRUSTOTAL_API_KEY" in page
+    assert "disabled" in page.split('id="scan"', 1)[1].split(">", 1)[0]
+    assert client.post("/api/jobs", data=data(scan="hash")).status_code == 400
+    monkeypatch.setattr(scans, "KEY", "private-test-key")
+    monkeypatch.setattr(app, "REQUIRE_SCAN", True)
+    page = client.get("/").get_data(as_text=True)
+    control = page.split('id="scan"', 1)[1].split(">", 1)[0]
+    assert "private-test-key" not in page
+    assert "required" in control and "checked" not in control and "disabled" not in control
+    scans.call.assert_not_called()
+
+
+def test_progress_through_broker_and_scans(monkeypatch):
+    queue = jobs.Queue()
+    job = jobs.Job()
+    queue.records[job.token] = job
+    observed = []
+
+    def observe():
+        status = queue.status(job.token)
+        observed.append((status["stage"], status.get("processed", 0)))
+
+    def scan(stream, mode, progress, suffix):
+        progress("Waiting for an external analysis result")
+        observe()
+        return {"state": "completed"}
+
+    class Stream(io.BytesIO):
+        status = 200
+
+        def read(self, size):
+            if size == 1:
+                observe()
+            return super().read(size)
+
+    stream = Stream(
+        b"N"
+        + COUNT.pack(2)
+        + b"P"
+        + COUNT.pack(1)
+        + b"P"
+        + COUNT.pack(2)
+        + b"F"
+        + RESULT.pack(2, 3)
+        + b"pdfOK"
+    )
+    connection = MagicMock()
+    connection.return_value.getresponse.return_value = stream
+    monkeypatch.setattr(jobs, "BrokerConnection", connection)
+    monkeypatch.setattr(scans, "scan_file", scan)
+    observe()
+    queue.process(job, io.BytesIO(), "pdf", 200, False, "submit")
+    observe()
+    assert job.info["state"] == "ready"
+    job.output.close()
+    assert observed == [
+        ("queued", 0),
+        ("original_scan", 0),
+        ("isolation", 0),
+        ("pages", 0),
+        ("pages", 1),
+        ("validation", 2),
+        ("workers", 2),
+        ("output_scan", 2),
+        ("release", 2),
+    ]
 
 
 def test_no_consent_no_external_calls_and_one_shot_cleanup(client):
@@ -96,6 +167,7 @@ def test_failure_closes_both_files(client, monkeypatch):
     monkeypatch.setattr(jobs, "rebuild", fail)
     path, job = start(client)
     assert job.info["state"] == "failed" and "private detail" not in str(job.info)
+    assert client.get(path).json["stage"] == "isolation"
     assert all(f.closed for f in files)
     assert client.post(path + "/download").status_code == 404
 
@@ -140,6 +212,7 @@ def test_flagged_output_blocked(client, monkeypatch):
     )
     path, job = start(client, scan="hash")
     assert job.info["state"] == "failed" and job.info["output_scan"]["state"] == "flagged"
+    assert client.get(path).json["stage"] == "release"
     assert client.post(path + "/download").status_code == 404
 
 
@@ -215,8 +288,6 @@ def test_broker_limits():
 
 def test_missing_commit_rejected(monkeypatch):
     stream = b"N" + COUNT.pack(1) + b"P" + COUNT.pack(1) + b"F" + RESULT.pack(1, 3) + b"pdf"
-    from unittest.mock import MagicMock
-
     connection = MagicMock()
     response = io.BytesIO(stream)
     response.status = 200

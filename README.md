@@ -32,8 +32,8 @@ Open [CleanSheet](http://127.0.0.1:10400). The two image preparation services sh
 1. Choose one or more files. A batch runs sequentially in the browser. Each file produces its own PDF.
 2. Select 120, 200 or 300 DPI for PDF and Office pages. Higher resolutions consume more memory. Image uploads keep their original pixel dimensions.
 3. Optionally enable offline English OCR. Recognized words form an invisible searchable layer. Verify OCR before relying on it.
-4. Choose an external scanning policy. The default sends no document data or hashes to VirusTotal.
-5. Select **Sanitize documents**. Follow actual page counts, review both scan results and save the PDF or JSON processing report before leaving the page. Dismiss releases the browser's download links.
+4. Leave **Include VirusTotal Scan** unchecked to keep both files and their hashes local. Check it to look up both SHA-256 fingerprints. The second checkbox separately authorizes sending unknown files up to 32 MiB each. If scanning is unavailable, set `VIRUSTOTAL_API_KEY` in the server's `.env` and run `docker compose up -d --force-recreate cleansheet`.
+5. Select **Sanitize documents**. Each file has a checklist showing both VirusTotal results, isolated processing, page counts, validation, worker exit and download eligibility. Rendering and reconstruction run together. Save the PDF or JSON processing report before leaving the page. Dismiss releases the browser's download links.
 
 Supported inputs are PDF, PNG, JPEG, DOC, DOCX, XLS, XLSX, PPT, PPTX, ODT and RTF. File extensions and initial bytes are checked. Parsing happens in isolation. Password-protected, damaged, animated and oversized documents may be rejected.
 
