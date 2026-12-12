@@ -1,79 +1,164 @@
 # CleanSheet
 
-CleanSheet rebuilds documents as static PDFs. Each job renders the source in one offline container and builds a new PDF from page pixels in another. The web interface also checks URLs, domains, IP addresses, email delivery records and pasted mail headers.
+**Read a static PDF copy without opening the original attachment.** CleanSheet is a self-hosted web app that rebuilds PDFs, Office documents and images. Drop a batch of files into your browser or submit them through the HTTP API. Each successful job produces a separate PDF and a downloadable processing report.
 
-**Keep your originals and inspect the result.** Rebuilding reduces exposure to active document content. Visible scams, QR codes, misleading instructions, sensitive text and rendering errors can survive. A scan with no detections cannot guarantee safety.
+[Download the latest release](https://github.com/CyberBigfoot/CleanSheet/releases/latest) · [Install](#installation) · [Supported formats](#supported-formats) · [HTTP API](#http-api)
 
-## Run locally
+![CleanSheet document upload screen with VirusTotal, offline OCR and PDF quality controls](docs/cleansheet.png)
 
-Use a Linux Docker daemon with the standard Unix socket and Docker Compose v2. Docker Desktop in Linux container mode can also provide that socket. The runtime needs enough memory for both workers per active job. For smaller hosts start with `WORKERS=1`.
+## Overview
+
+CleanSheet uses **Content Disarm and Reconstruction (CDR)**. One offline container renders the visible pages. A second builds a new PDF from the page images and checks the result. The original macros, PDF JavaScript, file attachments and document metadata stay out of the rebuilt file.
+
+For example, you can read the figures in a spreadsheet without carrying its formulas or macros into the PDF. Enable offline English optical character recognition (OCR) to search the text. Document rebuilding and OCR both work without a VirusTotal key.
+
+**Keep your originals.** Rebuilding changes the document. Forms become static, digital signatures lose their validity and some annotations may look different. Misleading instructions, sensitive text, links and QR codes can remain visible. Review the result before sharing it.
+
+## Features
+
+| Tool | What you can do |
+| --- | --- |
+| **Sanitize** | Rebuild files, follow a live ten-step checklist with page counts, and save a PDF and JSON report for each job. |
+| **Check URL** | Look up a link in VirusTotal, optionally submit an unknown URL for analysis, and request WHOIS registration details. |
+| **Check domain** | Review domain reputation and look up the registrar, creation date and expiration date when available. |
+| **Check IP** | Check a public IPv4 or IPv6 address for security verdicts, network owner, ASN, country and reputation tags. |
+| **Check email** | Check address syntax, look up mail exchange (MX) records and compare the domain with a local disposable email list. |
+| **Analyze headers** | Read reported SPF, DKIM and DMARC results, trace mail routing and compare the sender and return-path domains. |
+
+URL, domain and IP reputation checks use VirusTotal. File scanning is optional and off by default. [See what each check sends](#external-lookups-and-consent).
+
+## Installation
+
+### Prerequisites
+
+Use Docker Compose v2 and a Linux Docker daemon with the standard Unix socket. Docker Desktop can provide this environment in Linux container mode. The first build needs internet access to download images and dependencies.
+
+### Start CleanSheet
+
+[Download the release ZIP](https://github.com/CyberBigfoot/CleanSheet/releases/latest), extract it and open a terminal in the folder containing `docker-compose.yml`. If you prefer Git, clone the repository instead.
 
 ```sh
-# Optional. Set credentials and limits in .env before starting.
-cp .env.example .env
+git clone https://github.com/CyberBigfoot/CleanSheet.git
+cd CleanSheet
+```
+
+From the project folder, build and start the services.
+
+```sh
 docker compose up -d --build
 docker compose ps -a
 ```
 
-On PowerShell use `Copy-Item .env.example .env` for the optional configuration step. Preserve an existing configuration when upgrading.
+Open [http://127.0.0.1:10400](http://127.0.0.1:10400) **on the Docker host**. The `render-image` and `builder-image` services should exit successfully after setup. The `broker` and `cleansheet` services stay running.
 
-Open [CleanSheet](http://127.0.0.1:10400). The two image preparation services should exit successfully. The broker and web service stay running. Use `docker compose down` to stop them. Rebuild with `docker compose up -d --build` after source or dependency changes.
+If Docker runs on another machine, [see remote access](#remote-access). To stop the stack, run `docker compose down` after saving any results you need.
+
+### Enable VirusTotal (optional)
+
+1. If you do not already have a `.env` file, copy `.env.example` to `.env` in the project folder.
+2. Set `VIRUSTOTAL_API_KEY` in `.env` to your own key. Keep the file out of version control.
+3. Run `docker compose up -d --force-recreate cleansheet` and refresh the page.
+
+After you configure a key, **Include VirusTotal Scan** becomes available. The first checkbox requests fingerprint lookups. A second checkbox authorizes uploads of files with no existing report.
 
 ### Upgrading an existing installation
 
-- Stop the previous service before switching. Move any API key out of the old Compose file and into the protected environment. Rotate keys that were committed or shared.
-- The new deployment never mounts the previous `uploads/` or `output/` folders. Review and securely handle any old documents there, including backups. Upgrading leaves these directories untouched.
-- Existing HTTP clients must migrate from client-provided job IDs, `vt_scan` and the progress event stream to the API below.
-- If a reverse proxy forwards a public hostname, add that hostname to `EXTRA_HOSTS` before upgrading. For example, use `EXTRA_HOSTS=cleansheet.example.org`. Unrecognized Host headers are rejected.
-- Old deployments may have submitted rebuilt PDFs when scanning was unchecked. Local cleanup cannot recall third-party submissions.
+- Save pending downloads before restarting. Preserve your existing `.env` and custom port or proxy settings.
+- Update the files on the machine running Docker, then run `docker compose up -d --build`. The web image includes the HTML, JavaScript and CSS. Restarting an old image alone leaves its interface unchanged.
+- If a reverse proxy forwards a public hostname, add it to `EXTRA_HOSTS` before starting the new version.
+- When migrating from older releases, move keys out of Compose, rotate any exposed credentials and review old `uploads/` and `output/` directories. The current stack leaves those directories untouched. Older versions may have submitted rebuilt files externally even with scanning unchecked.
+- Update API clients that used client-supplied job IDs, `vt_scan` or the progress event stream to use the [current job API](#http-api).
 
-## Rebuild a document
+## Sanitize a document
 
-1. Choose one or more files. A batch runs sequentially in the browser. Each file produces its own PDF.
-2. Select 120, 200 or 300 DPI for PDF and Office pages. Higher resolutions consume more memory. Image uploads keep their original pixel dimensions.
-3. Optionally enable offline English OCR. Recognized words form an invisible searchable layer. Verify OCR before relying on it.
-4. Leave **Include VirusTotal Scan** unchecked to keep both files and their hashes local. Check it to look up both SHA-256 fingerprints. The second checkbox separately authorizes sending unknown files up to 32 MiB each. If scanning is unavailable, set `VIRUSTOTAL_API_KEY` in the server's `.env` and run `docker compose up -d --force-recreate cleansheet`.
-5. Select **Sanitize documents**. Each file has a checklist showing both VirusTotal results, isolated processing, page counts, validation, worker exit and download eligibility. Rendering and reconstruction run together. Save the PDF or JSON processing report before leaving the page. Dismiss releases the browser's download links.
+1. Open **Sanitize** and drag in one or more files. The browser processes a batch in order.
+2. Choose **PDF rendering quality** for PDF and Office pages. Use 120 DPI for smaller files, 200 DPI for the default balance or 300 DPI for more detail. Image uploads keep their original pixel dimensions.
+3. Enable **Searchable text (OCR)** for an English text layer. Check names and numbers carefully because recognition can introduce errors. Without OCR, the PDF contains page images only.
+4. Choose whether to **Include VirusTotal Scan**, then select **Sanitize documents**.
+5. Follow the checklist from upload through rendering, reconstruction, validation and download approval. Rendering and reconstruction run together, page by page. The checklist marks disabled scans as **Skipped**.
+6. Review the results. Choose **Download PDF** to save the rebuilt file and **Download report** to save the JSON report. Save both before dismissing the result or leaving the page.
 
-Supported inputs are PDF, PNG, JPEG, DOC, DOCX, XLS, XLSX, PPT, PPTX, ODT and RTF. File extensions and initial bytes are checked. Parsing happens in isolation. Password-protected, damaged, animated and oversized documents may be rejected.
+### Supported formats
 
-The PDF keeps rendered page dimensions and orientation. Office pagination depends on LibreOffice and available fonts. Forms and annotations are painted when supported. Interactive controls, original signatures, attachments and original metadata are discarded. Signature images may remain visible and have no verification value. Review redactions and unusual forms carefully. OCR is optional and can introduce mistakes. Without it, text is generally neither selectable nor accessible to screen readers.
+| Input | Extensions |
+| --- | --- |
+| PDF | `.pdf` |
+| Documents | `.doc`, `.docx`, `.odt`, `.rtf` |
+| Spreadsheets | `.xls`, `.xlsx` |
+| Presentations | `.ppt`, `.pptx` |
+| Images | `.png`, `.jpg`, `.jpeg` |
+
+The default upload limit is **100 MiB per file**. Each output can contain up to 250 pages and 200 MiB. Damaged, encrypted, animated or oversized inputs may fail. Office page breaks depend on LibreOffice and the available fonts.
 
 ## External lookups and consent
 
-| Document mode | What leaves the server |
+| Document mode | What CleanSheet sends to VirusTotal |
 | --- | --- |
-| `off` (default) | No VirusTotal requests for either file |
-| `hash` | SHA-256 fingerprints of the original and rebuilt files |
-| `submit` with explicit consent | Both fingerprints, plus the contents of unknown files up to 32 MiB each |
+| `off` (default) | Nothing for either file |
+| `hash` | SHA-256 fingerprints of the original file and rebuilt PDF |
+| `submit` with explicit consent | Both fingerprints, plus the contents of each unknown file up to 32 MiB |
 
-Fingerprints can identify known documents. Full submissions use generic filenames and may be retained or shared externally. Only opt in when authorized. A rebuilt file still contains visible information. The 32 MiB limit is a local submission policy.
+A fingerprint can identify a known document. VirusTotal may retain or share uploaded files. A rebuilt PDF can still show confidential information. Only authorize uploads when you have permission to share the contents.
 
-The original report is informational. A flagged output is withheld. Even one suspicious detection counts as flagged. A completed report means responding engines reported no detections at the indicated analysis time. Cached reports can be stale. Skipped, unknown, pending and unavailable are distinct outcomes. By default a structurally validated PDF can be downloaded with an inconclusive external result. Set `REQUIRE_OUTPUT_SCAN=1` to withhold those downloads too. Strict mode requires a configured key and an explicit scan choice. It never opts users in automatically.
+### Reading scan results
 
-New submissions are polled for a bounded time. A pending report is a snapshot. Use the recheck button when available. Rechecking refreshes the displayed and downloadable reports. A later flag on the rebuilt PDF withdraws its browser download link. Previously saved copies cannot be recalled.
+- **Original file** — A detection triggers a warning. CleanSheet still attempts to rebuild the document.
+- **Rebuilt PDF** — A malicious or suspicious verdict blocks the download. A completed report with no detections describes the responding engines at the time of analysis. Reports can be stale and cannot guarantee safety.
+- **No report, unavailable or pending** — By default, a structurally validated PDF remains available. Set `REQUIRE_OUTPUT_SCAN=1` to require a completed output report with no detections. This requires a configured key and an explicit scan choice.
+- **Pending analysis** — Use **Recheck** when available to refresh the result and JSON report. A later flag withdraws the PDF link from the page. Copies already saved remain on your device.
 
-| Tool | Disclosure and limitations |
+### Other tools
+
+| Check | Data sent and limitations |
 | --- | --- |
-| URL | Requires lookup consent. The URL including its query is reversibly encoded for VirusTotal. Fragments are removed. Separate consent allows submission of unknown URLs. Remove credentials, private tokens and sensitive links. |
-| Domain and IP | Sends the specified domain or public IPv4/IPv6 address to VirusTotal for reputation lookup. |
-| Registration | Optional WHOIS lookup discloses the domain. Registry responses can be incomplete or unavailable. |
-| Email | Checks common syntax, queries DNS for MX records and consults a local disposable domain list. No mailbox verification or sender trust score. Refresh the list by updating its pinned dependency and rebuilding. |
-| Headers | Parses pasted Authentication-Results and routing fields locally. Reports are grouped by the claimed receiving server. Forged headers can contain convincing results. No cryptographic verification occurs. |
+| URL | With your consent, VirusTotal receives the URL including its query in reversible form. Fragments are omitted. Remove private links and tokens first. Submitting an unknown URL requires separate consent. |
+| Domain and IP | VirusTotal receives the public domain or IP address you enter. |
+| WHOIS | An optional registration lookup shares the domain with the registry service. Some records are incomplete or unavailable. |
+| Email | DNS receives the domain for the MX lookup. Syntax and mail records cannot verify an individual mailbox or sender. |
+| Headers | The server parses pasted headers locally. Anyone can forge them. Verify the receiving server before trusting the reported results. |
 
-## Processing and retention
+## How document processing works
 
-- The unprivileged web process accepts bounded uploads, creates random bearer tokens, queues jobs, performs opted-in reputation checks and serves one-shot downloads. It has no Docker socket.
-- A networkless broker accepts only fixed conversion options over a private Unix socket. It alone has access to the Docker daemon. Treat the broker and its image supply chain as host-privileged. Run on a dedicated, patched host. Containers share the host kernel.
-- Each job gets two disposable non-root containers, with no network, host directories, shared document volumes or Linux capabilities. They use read-only root filesystems, memory-backed scratch space, no new privileges, process limits, one CPU and a 2 GiB memory limit each. Runtime image pulling is disabled.
-- The renderer uses LibreOffice with macro execution explicitly disabled for Office files, PDFium for PDF pages and Pillow for images. A bounded binary pipe carries page counts, dimensions and raw RGB bytes. The builder optionally runs Tesseract and creates a new PDF. It verifies the page structure, rejects unexpected drawing instructions and checks that each page paints its image. It compares the dimensions and SHA-256 digest of each decoded image with the pixels received from the renderer. Only the optional OCR workflow permits invisible text drawing. Both containers must exit successfully.
-- These checks establish agreement with the renderer. They cannot prove that the renderer displayed every element correctly or guarantee safety against every parser vulnerability. Some viewers automatically make visible URLs clickable. Image pixels can also carry hidden information. Review content before sharing.
-- Limits include 250 pages, 25 million pixels per page, 600 million pixels per job, a 200 MiB output cap and a 420-second container deadline. Memory or scratch limits may be reached earlier. Pages are rasterized individually. Compressed PDF resources still consume memory during assembly.
-- The Compose deployment uses anonymous temporary files on memory-backed storage. Inputs close after conversion or failure. Failed outputs close on failure. A completed output is claimed once and closed when streaming finishes or disconnects. Unclaimed outputs expire after the configured interval, with a sweep every five seconds. Interrupted transfers require resubmission. Restarting the web process loses queued and completed jobs.
-- The browser fetches the completed PDF into a local blob and offers a manual save link. Browser memory, downloads, saved reports, swap, host snapshots, crash dumps, proxies and external services have independent retention. This project makes no secure-erasure or zero-logging guarantee.
-- Default production access logging is off. Worker Docker logging is disabled. Service startup and operational errors can appear in container logs. The app keeps aggregate counters and short-lived keyed client identifiers for rate limiting. Configure the proxy to exclude request paths, bodies, credentials and job tokens from logs and caches.
+```mermaid
+flowchart TD
+    A[Upload and validate file] --> B[Queue job]
+    B --> C[Check original if enabled]
+    C --> D[Broker starts two offline containers]
+    subgraph Workers [Per-document workers]
+        E[Render visible pages] -->|RGB pixels and page dimensions| F[Rebuild PDF with optional OCR]
+        F --> G[Validate PDF structure and page images]
+    end
+    D --> E
+    G --> H[Confirm both workers exited successfully]
+    H --> I[Check rebuilt PDF if enabled]
+    I --> J{Download allowed?}
+    J -->|Yes| K[Offer PDF and report]
+    J -->|No| L[Withhold PDF and show reason]
+```
+
+1. **Web service.** Flask checks file size, extension and initial bytes. It queues the job under a random ID and handles external checks. The web container has no Docker socket.
+2. **Broker.** The web service sends fixed conversion options through a private Unix socket. Only the broker can access the Docker daemon. It starts a fresh pair of workers for each document.
+3. **Renderer.** LibreOffice converts Office files with macro execution disabled. PDFium renders PDF pages and Pillow reads supported images. The renderer passes page counts, dimensions and raw RGB pixels through a bounded pipe.
+4. **PDF builder.** ReportLab and pypdf assemble a fresh PDF. Optional Tesseract OCR adds invisible searchable text. The builder checks the page structure, drawing instructions, dimensions and decoded image hashes against the pixels it received.
+5. **Delivery.** Both workers must exit successfully. The server applies the selected scan policy before releasing the PDF. The browser fetches the result once and provides a manual save link.
+
+Validation checks that the rebuilt pages match what the renderer produced. It cannot establish that every element of the original appeared correctly.
+
+### Isolation and resource limits
+
+Workers run as non-root users without network access, Linux capabilities, host directories or shared document volumes. Each uses a read-only root filesystem, memory-backed scratch space, a process limit, one CPU and a 2 GiB memory limit. The broker disables runtime image pulls and enforces a 420-second deadline for the worker pair.
+
+Rendering is limited to 25 million pixels per page and 600 million pixels per job. Memory and scratch space may run out sooner. If resources are tight, lower the rendering resolution or set `WORKERS=1`.
+
+### Temporary files and downloads
+
+The Compose stack uses anonymous temporary files on memory-backed storage. The server closes input files after conversion or failure and discards failed outputs. Each finished PDF can be claimed once. The server closes it when streaming finishes or disconnects. Unclaimed results expire after five minutes by default, with a cleanup check every five seconds.
+
+Interrupted transfers require resubmission. Restarting the web service loses queued jobs and pending results. Browser downloads, backups, swap, proxy logs and external services have separate lifetimes.
 
 ## Configuration
+
+Set these variables in `.env` beside `docker-compose.yml`. Run `docker compose up -d` to apply changes after saving any results you need.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -86,29 +171,83 @@ New submissions are polled for a bounded time. A pending report is a snapshot. U
 | `MAX_JOBS` | `8` | Capacity including queued, processing, unclaimed and streaming jobs. Must cover WORKERS and be at most 64. |
 | `RESULT_TTL` | `300` | Unclaimed result lifetime in seconds, from 15 to 3600. |
 
-Protect the environment file and restrict Docker administrator access. Environment values are visible to host administrators. The app binds to loopback by default. Before wider exposure, put a TLS reverse proxy with authentication, host validation, body limits, request deadlines and per-client throttling in front of it. Preserve the original Host header. Disable proxy upload and response buffering to disk where confidentiality requires it. Set the proxy body limit to the file limit plus multipart overhead. Use individual identities at the proxy for team deployments. The built-in shared password provides no per-user access control.
+### Remote access
 
-Keep one threaded Gunicorn web process and one broker per deployment. Job state and throttling are process-local. The app limits direct peers to 360 requests and 30 submissions per minute. One-shot downloads count only against the general request limit. A reverse proxy may share one application allowance across clients. Use the asynchronous API for long conversions. Run separate versions on separate daemons because the worker image tags are shared.
+By default, Compose publishes port 10400 only on the Docker host's loopback address. `EXTRA_HOSTS` controls the hostnames Flask accepts. Changing it alone does not publish the port on your network.
+
+For personal access to a remote server, open an SSH tunnel from your computer. Replace `user@server` with your SSH login and leave the session open.
+
+```sh
+ssh -L 10400:127.0.0.1:10400 user@server
+```
+
+Then open [CleanSheet](http://127.0.0.1:10400) on your computer.
+
+For shared access, use a TLS reverse proxy with individual accounts, host validation, per-client throttling, body limits and request deadlines. Forward the original Host header and add the hostname to `EXTRA_HOSTS`. The built-in shared password provides no per-user identities. Set the proxy body limit above the file limit to accommodate multipart overhead.
+
+### Operating the service
+
+- Run on a dedicated, patched host. Containers share the host kernel. Treat the Docker broker and its image supply chain as host-privileged. Restrict Docker administrator access and protect `.env`.
+- Keep one threaded Gunicorn web process and one broker per deployment. Job state and rate limits live in memory. A client can make up to 360 requests and 30 submissions per minute. Users behind a reverse proxy may share the same allowance.
+- The default configuration disables web access logs and worker container logs. Operational errors can still appear in service logs. The app keeps aggregate counts and short-lived keyed client identifiers for rate limiting. Exclude credentials, job URLs and document bodies from proxy logs and caches. Disable disk buffering where required.
+- Separate deployments on a single Docker daemon share worker image tags. Use separate daemons when running different versions.
 
 ## HTTP API
 
-Treat the returned job ID as a secret. Possession permits status access and a single download, subject to any configured HTTP authentication. With Basic authentication add `-u cleansheet` to curl and enter the password when prompted.
+Use the asynchronous job API for automation. Treat a job ID as a secret. It grants access to status and a single download, subject to any configured HTTP authentication. Add `-u cleansheet` to each curl command if you set `APP_PASSWORD`.
+
+**1. Submit a file.** The response includes a server-generated `id`.
 
 ```sh
-curl -f -F file=@example.pdf -F scan=off -F dpi=200 http://127.0.0.1:10400/api/jobs
-curl -f http://127.0.0.1:10400/api/jobs/JOB_ID
-curl -f -X POST http://127.0.0.1:10400/api/jobs/JOB_ID/download -o rebuilt.pdf
+curl -fsS -F file=@example.pdf -F scan=off -F dpi=200 -F ocr=off http://127.0.0.1:10400/api/jobs
 ```
 
-Wait for `state=ready` before downloading. Save the status JSON first if you need a report. Failed jobs include a bounded message. A missing, expired or consumed ID returns 404. Busy queues return 503. Throttled requests return 429.
+**2. Check progress.** Replace `JOB_ID` with the returned ID. Repeat until `state` is `ready` or `failed`. Save the final report before claiming the PDF.
 
-The multipart fields are `file`, optional `dpi`, `ocr=on`, and `scan=off|hash|submit`. Full submission additionally requires `consent=yes`. For a single synchronous conversion, POST the same fields to `/`. A successful PDF response includes `X-Prescan-Result` and `X-Postscan-Result`. Check the HTTP status and content type before saving. A long wait can return 202 with a job ID instead.
+```sh
+curl -fsS http://127.0.0.1:10400/api/jobs/JOB_ID
+```
 
-JSON POST endpoints include `/api/check-url` (url, consent, optional submit and registration), `/api/check-domain` (domain, optional registration), `/api/check-ip` (ip), `/api/check-email` (email), `/api/analyze-headers` (headers) and `/api/analysis` (id). Consent flags are JSON booleans. GET `/health` checks web liveness. GET `/api/metrics` returns aggregate status counts when password protection is enabled.
+**3. Download once.** Run this only when the job is ready.
+
+```sh
+curl -fsS -X POST http://127.0.0.1:10400/api/jobs/JOB_ID/download -o rebuilt.pdf
+```
+
+Use multipart fields `file`, `dpi` (120, 200 or 300), `ocr` (on or off) and `scan` (off, hash or submit). File submission to VirusTotal also requires `consent=yes`. Missing, expired or consumed IDs return 404. Rate limits return 429 and a full queue returns 503.
+
+For a single synchronous request, send the same fields to `POST /`. Check the status and content type before saving the response. A long-running job can return HTTP 202 with an ID. A PDF response includes `X-Prescan-Result` and `X-Postscan-Result`.
+
+### Other endpoints
+
+| Method and path | Request or purpose |
+| --- | --- |
+| `POST /api/check-url` | JSON with `url` and `consent: true`. Optional booleans `submit` and `registration`. |
+| `POST /api/check-domain` | JSON with `domain` and optional `registration`. |
+| `POST /api/check-ip` | JSON with `ip`. |
+| `POST /api/check-email` | JSON with `email`. |
+| `POST /api/analyze-headers` | JSON with `headers`. |
+| `POST /api/analysis` | JSON with the VirusTotal analysis `id` for a pending report. |
+| `GET /health` | Check whether the web service responds. |
+| `GET /api/metrics` | Read aggregate counters. Requires a configured password and authentication. |
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| The browser cannot connect | Run `docker compose ps -a` and check `curl -fsS http://127.0.0.1:10400/health` on the Docker host. From another machine, use the [SSH tunnel](#remote-access). |
+| The previous interface still appears | Confirm the updated files are in the Docker host's project folder, then run `docker compose up -d --build` there. |
+| VirusTotal is unavailable | Check the key in `.env` and recreate the web container. If the service reports a rate limit, wait before retrying. |
+| A document fails to rebuild | Try a smaller file at 120 DPI. Check for encryption, damage or unsupported formats. Review `docker compose logs --tail=50 broker cleansheet` and verify that the broker can access the Docker socket. |
+| A download is missing | Check the output verdict and `REQUIRE_OUTPUT_SCAN`. Resubmit if a one-time download expired or the connection dropped. |
+
+When reporting problems, omit confidential documents, API keys, passwords and job URLs.
 
 ## Development and verification
 
-Use Python 3.13 in an isolated environment. Run the smoke test against a disposable default deployment with external scans off.
+The web routes live in [app.py](app.py). The [services](services/) package manages jobs, reputation checks and VirusTotal requests. [broker.py](broker.py) starts the [renderer](worker.py) and [builder](builder.py), which share a [binary protocol](protocol.py). The interface lives in [templates](templates/) and [static](static/).
+
+Use Python 3.13 in a virtual environment and Node.js for the JavaScript syntax check. Run the following commands against a disposable local deployment with external scans off.
 
 ```sh
 python -m pip install -r requirements-dev.txt
@@ -121,10 +260,10 @@ docker compose up -d --build
 VERIFY_OCR=1 python tests/smoke.py
 ```
 
-Unit tests use synthetic documents and mocked external services. The smoke test exercises Office conversion, PDF rebuilding and one-shot downloads. With `VERIFY_OCR=1` it also checks searchable text and processes a PDF containing an inert script, an open action, an attachment, a link, metadata and invisible source text. It checks the result with OCR both disabled and enabled. The included GitHub Actions workflow runs both suites. Rebuild and retest regularly when updating base images, document parsers and the disposable domain list.
+The unit tests use synthetic documents and mocked external services. The Docker smoke test exercises Office conversion, OCR, PDF reconstruction, one-time downloads and cleanup. It also checks that an inert script, attachment, hidden text, link and source metadata do not carry over. [GitHub Actions](.github/workflows/test.yml) runs both suites.
 
-If conversion fails, check `docker compose ps -a`, verify that both image preparation services succeeded and inspect broker startup errors. Confirm the Docker socket is available to the broker. Try a smaller document or a lower DPI for resource failures. Never attach confidential input files or job URLs to public issue reports.
+## License and credits
 
-## Credits
+Created by [CyberBigfoot](https://github.com/CyberBigfoot) and inspired by [Dangerzone](https://dangerzone.rocks/). CleanSheet is distributed under the [MIT License](LICENSE).
 
-Created by Grant. Inspired by [Dangerzone](https://dangerzone.rocks/). See [LICENSE](LICENSE) for the MIT license. [Project website](https://onlycyber.net/) · [Support the project](https://buymeacoffee.com/onlycyber)
+[Project website](https://onlycyber.net/) · [Support the project](https://buymeacoffee.com/onlycyber)
